@@ -323,6 +323,10 @@ def main():
         if start > 1:
             print(f"=== RESUME: state ronde 1..{start - 1} terdeteksi — "
                   f"lanjut dari ronde {start} (pakai --fresh untuk mulai bersih) ===")
+        else:
+            print("ℹ️ Mulai dari ronde 1 — tidak ada state lama yang dipulihkan. "
+                  "Bila ini sesi Colab baru: pastikan HF_TOKEN ter-set (cek output "
+                  "sel setup) supaya checkpoint di-restore otomatis dari HF Hub.")
 
     rounds = args.rounds or cfg["rounds"]
     for r in range(start, start + rounds):

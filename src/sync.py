@@ -268,11 +268,17 @@ def restore_checkpoints(ckpt_dir, cfg, log=print):
         return False  # lokal sudah punya state — jangan ditimpa
     backend = _backend(cfg, log)
     if backend is None:
+        log("⚠️ backend checkpoint TIDAK tersedia — training mulai dari ronde 1 "
+            "TANPA state lama (Colab reset = ngulang dari awal).")
+        log("   Solusi: set HF_TOKEN (Colab: Runtime > Secrets > nama 'HF_TOKEN'), "
+            "atau pakai backend 'drive' + mount Google Drive.")
         return False
     try:
         if backend == "drive":
             root = _drive_root(cfg)
             if not os.path.isdir(root):
+                log(f"⚠️ Drive ter-mount tapi folder checkpoint tidak ada ({root}) "
+                    "— mulai dari ronde 1.")
                 return False
             src_accum = os.path.join(root, "dataset_accum.jsonl")
             restored = False
@@ -288,6 +294,8 @@ def restore_checkpoints(ckpt_dir, cfg, log=print):
                     restored = True
             if restored:
                 log(f"♻️ checkpoint dipulihkan dari Google Drive ({root})")
+            else:
+                log(f"⚠️ folder Drive {root} kosong — mulai dari ronde 1.")
             return restored
         else:  # hf
             from huggingface_hub import snapshot_download
@@ -304,8 +312,12 @@ def restore_checkpoints(ckpt_dir, cfg, log=print):
                 patterns = ["round-*/**", "dataset_accum.jsonl"]
             snapshot_download(repo_id=repo, allow_patterns=patterns,
                               local_dir=ckpt_dir, token=tok)
-            log(f"♻️ checkpoint dipulihkan dari Hugging Face Hub ({repo})")
-            return True
+            if os.path.exists(accum):
+                log(f"♻️ checkpoint dipulihkan dari Hugging Face Hub ({repo})")
+                return True
+            log(f"⚠️ repo HF {repo} tidak berisi checkpoint (pattern {patterns}) "
+                "— mulai dari ronde 1.")
+            return False
     except Exception as e:
         log(f"⚠️ restore checkpoint gagal (lanjut tanpa state lama): {e}")
         return False
