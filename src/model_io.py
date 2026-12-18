@@ -39,12 +39,31 @@ def chat_prompt(tok, prompt_text, thinking=False):
                                        add_generation_prompt=True)
 
 
+def from_pretrained_causal(model_id, dt):
+    """from_pretrained adaptif versi: v5 pakai 'dtype', <=4.55 pakai 'torch_dtype'."""
+    try:
+        return AutoModelForCausalLM.from_pretrained(model_id, dtype=dt)
+    except TypeError:
+        return AutoModelForCausalLM.from_pretrained(model_id, torch_dtype=dt)
+
+
+def _batch_decode(tok, ids, **kw):
+    """batch_decode bila ada; v5 menyatukan decode — fallback ke tok.decode."""
+    fn = getattr(tok, "batch_decode", None)
+    if fn is not None:
+        try:
+            return fn(ids, **kw)
+        except (AttributeError, TypeError, ValueError):
+            pass
+    return tok.decode(ids, **kw)  # v5: decode(ids batch) -> list[str]
+
+
 def load_base(model_id, dtype="auto", device=None):
     dt = resolve_dtype(dtype)
     tok = AutoTokenizer.from_pretrained(model_id)
     if tok.pad_token_id is None:
         tok.pad_token_id = tok.eos_token_id
-    model = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype=dt)
+    model = from_pretrained_causal(model_id, dt)
     dev = device or ("cuda" if torch.cuda.is_available() else "cpu")
     model.to(dev)
     model.eval()
@@ -86,7 +105,7 @@ def generate_many(model, tok, prompts, n_samples=1, max_new_tokens=384,
             kw.update(temperature=temperature, top_p=top_p)
         ids = model.generate(**enc, **kw)
         new = ids[:, enc["input_ids"].shape[1]:]
-        results.extend(tok.batch_decode(new, skip_special_tokens=True))
+        results.extend(_batch_decode(tok, new, skip_special_tokens=True))
 
     tok.padding_side = old_side
     return [results[i * n_samples:(i + 1) * n_samples] for i in range(len(prompts))]

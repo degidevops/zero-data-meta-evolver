@@ -15,13 +15,31 @@ import os
 
 import torch
 from torch.utils.data import Dataset
-from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainingArguments
+from transformers import AutoTokenizer, Trainer, TrainingArguments
 from peft import LoraConfig, get_peft_model
 
-from src.model_io import chat_prompt, resolve_dtype
+from src.model_io import chat_prompt, resolve_dtype, from_pretrained_causal
 
 TARGET_MODULES = ["q_proj", "k_proj", "v_proj", "o_proj",
                   "gate_proj", "up_proj", "down_proj"]
+
+
+def _ta_known_params():
+    """Nama parameter yang dikenal TrainingArguments versi terpasang.
+
+    Return None bila kelas menerima **kwargs (tak bisa difilter). transformers
+    v5 menghapus beberapa argumen (mis. warmup_ratio -> warmup_steps float);
+    helper ini membuat train_rft adaptif lintas versi tanpa crash.
+    """
+    import inspect
+    params = inspect.signature(TrainingArguments).parameters
+    if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()):
+        return None
+    return {
+        n for n, p in params.items()
+        if p.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                      inspect.Parameter.KEYWORD_ONLY)
+    }
 
 
 class SFTDataset(Dataset):
@@ -90,7 +108,7 @@ def train_rft(model_id, examples, cfg, out_dir, log=print):
     if tok.pad_token_id is None:
         tok.pad_token_id = tok.eos_token_id
 
-    model = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype=dtype)
+    model = from_pretrained_causal(model_id, dtype)
     model.to("cuda" if torch.cuda.is_available() else "cpu")
 
     lora = LoraConfig(
@@ -108,17 +126,22 @@ def train_rft(model_id, examples, cfg, out_dir, log=print):
     if len(ds) == 0:
         raise RuntimeError("Dataset kosong setelah filter panjang — periksa solusi.")
 
+    known = _ta_known_params()
     targs = dict(
         output_dir=os.path.join(out_dir, "_tmp"),
         learning_rate=tc.get("lr", 2e-4),
         per_device_train_batch_size=tc.get("per_device_train_batch_size", 4),
         gradient_accumulation_steps=tc.get("gradient_accumulation_steps", 4),
-        warmup_ratio=0.05,
         logging_steps=tc.get("logging_steps", 5),
         save_strategy="no",
-        report_to=[],
+        report_to="none",
         seed=seed,
     )
+    # warmup: v4 pakai warmup_ratio; v5 menghapusnya -> warmup_steps (float = rasio 0-1)
+    if known is None or "warmup_ratio" in known:
+        targs["warmup_ratio"] = 0.05
+    else:
+        targs["warmup_steps"] = 0.05
     if tc.get("max_steps"):
         targs["max_steps"] = tc["max_steps"]
     else:
@@ -127,6 +150,10 @@ def train_rft(model_id, examples, cfg, out_dir, log=print):
         targs["fp16"] = True
     elif dtype == torch.bfloat16:
         targs["bf16"] = True
+    if known is not None:
+        for k in [k for k in targs if k not in known]:
+            log(f"  [train_rft] TrainingArguments v terpasang tak mengenal '{k}' — dilewati")
+            targs.pop(k)
 
     trainer = Trainer(
         model=model,
@@ -140,7 +167,8 @@ def train_rft(model_id, examples, cfg, out_dir, log=print):
     model.save_pretrained(out_dir)  # hanya adapter (peft)
 
     loss = None
-    for entry in reversed(trainer.state.log_history):
+    history = getattr(getattr(trainer, "state", None), "log_history", None) or []
+    for entry in reversed(history):
         if "loss" in entry:
             loss = round(float(entry["loss"]), 4)
             break
