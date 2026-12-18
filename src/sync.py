@@ -143,7 +143,44 @@ def _hf_repo(cfg):
 
 
 def _hf_token():
+    """Token HF dari env; kosong -> andalkan login tersimpan (huggingface-cli)."""
     return os.environ.get("HF_TOKEN") or ""
+
+
+def _hf_logged_in():
+    """Ada login tersimpan? (env token ATAU file token cache huggingface_hub)."""
+    if _hf_token():
+        return True
+    for home in (os.environ.get("HF_HOME"),
+                 os.path.join(os.path.expanduser("~"), ".cache", "huggingface"),
+                 os.path.join(os.path.expanduser("~"), ".huggingface")):
+        if home and os.path.isfile(os.path.join(home, "token")):
+            return True
+    return False
+
+
+def _hf_api():
+    """(api, token) — token=None berarti pakai login tersimpan di mesin itu."""
+    from huggingface_hub import HfApi
+    tok = _hf_token() or None
+    return HfApi(), tok
+
+
+def _ensure_hf_repo(api, repo, token=None, log=print):
+    """Buat repo HF privat bila belum ada (best-effort)."""
+    try:
+        api.repo_info(repo_id=repo, repo_type="model", token=token)
+        return True
+    except Exception:
+        pass
+    try:
+        api.create_repo(repo_id=repo, repo_type="model", private=True,
+                        exist_ok=True, token=token)
+        log(f"☁️ repo HF dibuat (privat): {repo}")
+        return True
+    except Exception as e:
+        log(f"⚠️ gagal membuat repo HF {repo}: {e}")
+        return False
 
 
 def _backend(cfg, log):
@@ -151,13 +188,13 @@ def _backend(cfg, log):
     if b == "drive":
         return "drive" if _drive_mounted() else None
     if b == "hf":
-        return "hf" if (_hf_repo(cfg) and _hf_token()) else None
+        return "hf" if (_hf_repo(cfg) and _hf_logged_in()) else None
     if b == "none":
         return None
     # auto
     if _drive_mounted():
         return "drive"
-    if _hf_repo(cfg) and _hf_token():
+    if _hf_repo(cfg) and _hf_logged_in():
         return "hf"
     return None
 
@@ -195,10 +232,10 @@ def backup_checkpoints(ckpt_dir, r, cfg, log=print):
             with open(os.path.join(root, "latest"), "w") as f:
                 f.write(str(r))
         else:  # hf
-            from huggingface_hub import HfApi
-            api = HfApi()
+            api, tok = _hf_api()
             repo = _hf_repo(cfg)
-            tok = _hf_token()
+            if not _ensure_hf_repo(api, repo, tok, log):
+                return False
             if os.path.exists(accum):
                 api.upload_file(repo_id=repo, path_or_fileobj=accum,
                                 path_in_repo="dataset_accum.jsonl",
@@ -255,7 +292,7 @@ def restore_checkpoints(ckpt_dir, cfg, log=print):
         else:  # hf
             from huggingface_hub import snapshot_download
             repo = _hf_repo(cfg)
-            tok = _hf_token()
+            tok = _hf_token() or None
             try:
                 from huggingface_hub import hf_hub_download
                 latest_p = hf_hub_download(repo_id=repo, filename="latest",

@@ -49,7 +49,10 @@ checkpoints/  bobot model — TIDAK masuk git (lihat .gitignore)
   GitHub tiap ronde (butuh `GITHUB_TOKEN`, scope *Contents: read/write* pada repo ini).
 - **Checkpoint** (`dataset_accum.jsonl` + `checkpoints/round-N/`) → auto backup tiap
   ronde ke Google Drive (`MyDrive/zero-data-meta-evolver/checkpoints/`) atau
-  Hugging Face Hub (jika `HF_TOKEN` + `sync.hf_repo` di-set; backend `auto`).
+  Hugging Face Hub. Backend `auto` memilih Drive bila ter-mount, selain itu HF Hub
+  (repo privat `degimaru/zdme-checkpoints` — sudah di-set di `configs/phase0.json`
+  dan dibuat otomatis bila belum ada; butuh `HF_TOKEN` di Colab atau login
+  `huggingface-cli` di mesin lokal).
 - **Colab reset / sesi terputus?** Ulangi sel 1–3 (+ mount Drive), jalankan ulang
   sel run yang sama — state dipulihkan dan training **lanjut dari ronde terakhir**
   (auto-resume; `--start-round N` untuk manual, `--fresh` untuk mulai bersih).
@@ -75,7 +78,7 @@ python -m src.run_round --rounds 5 --start-round 3            # resume
 | `src/train_rft.py` | RFT: LoRA SFT dgn label masking — model hanya belajar dari solusi terverifikasi |
 | `src/evaluate.py` | evaluasi held-out beku: pass@1 (greedy) & pass@k (sampling) + breakdown per keluarga |
 | `src/run_round.py` | orkestrasi ronde: sample → generate → verifikasi → akumulasi dataset (balance cap) → train → eval → log + gerbang anti-collapse |
-| `src/sync.py` | sinkronisasi per ronde: push log ke GitHub + backup/restore checkpoint (Drive/HF Hub) + deteksi auto-resume |
+| `src/sync.py` | sinkronisasi per ronde: push log ke GitHub + backup/restore checkpoint (Drive/HF Hub, repo dibuat otomatis) + deteksi auto-resume |
 
 Safeguard anti-collapse Fase 0: hanya solusi terverifikasi eksekusi (bukan penilaian
 diri model), cap + balance dataset per keluarga, kolam eval beku tak pernah dipakai

@@ -39,6 +39,6 @@
     "git_push": true,
     "checkpoint_backend": "auto",
     "drive_subfolder": "zero-data-meta-evolver/checkpoints",
-    "hf_repo": ""
+    "hf_repo": "degimaru/zdme-checkpoints"
   }
 }
