@@ -4,6 +4,8 @@ Proyek: model yang berevolusi sendiri di **level meta** — tanpa data eksternal
 agnostik domain (verifier = eksekusi kode), compute gratis (Colab/Kaggle T4).
 Base model: Qwen3-0.6B (muat di T4 16GB).
 
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/degidevops/zero-data-meta-evolver/blob/main/notebooks/phase0_colab.ipynb)
+
 ## Roadmap
 
 - **Fase 0 (MVP)** — loop self-play tanpa data:
@@ -31,8 +33,9 @@ checkpoints/  bobot model — TIDAK masuk git (lihat .gitignore)
 
 ## Cara menjalankan (Fase 0 di Colab)
 
-1. Buka [Colab](https://colab.research.google.com) → **File → Open notebook → GitHub** →
-   `degidevops/zero-data-meta-evolver` → `notebooks/phase0_colab.ipynb`
+1. Klik badge **Open In Colab** di atas (atau buka langsung:
+   https://colab.research.google.com/github/degidevops/zero-data-meta-evolver/blob/main/notebooks/phase0_colab.ipynb)
+   — notebook dimuat langsung dari GitHub, tidak perlu upload manual
 2. **Runtime → Change runtime type → Accelerator: T4 GPU**
 3. Jalankan sel dari atas: cek GPU → clone repo → install → **smoke test** (~5 menit,
    verifikasi seluruh pipeline dgn angka kecil) → run riil 5 ronde (~50–90 menit)
