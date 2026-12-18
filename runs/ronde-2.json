@@ -1,0 +1,506 @@
+{
+  "round": 2,
+  "timestamp": "2026-12-18T11:37:35.462036+00:00",
+  "git": "14221a7",
+  "smoke": false,
+  "config": {
+    "model": "Qwen/Qwen3-0.6B",
+    "dtype": "auto",
+    "seed": 42,
+    "rounds": 5,
+    "tasks_per_round": 60,
+    "samples_per_task": 4,
+    "max_new_tokens": 384,
+    "gen_temperature": 0.9,
+    "gen_top_p": 0.95,
+    "gen_batch_size": 8,
+    "eval_pool_per_family": 6,
+    "eval_pass_k": 4,
+    "verifier": {
+      "timeout_sec": 10,
+      "mem_limit_mb": 1024
+    },
+    "data": {
+      "max_examples_total": 1024
+    },
+    "train": {
+      "lr": 0.0002,
+      "epochs": 2,
+      "per_device_train_batch_size": 4,
+      "gradient_accumulation_steps": 4,
+      "max_seq_len": 1024,
+      "lora_r": 16,
+      "lora_alpha": 32,
+      "lora_dropout": 0.05
+    },
+    "seeds": {
+      "tasks_base": 1000,
+      "eval": 777
+    },
+    "collapse_gate": 0.8,
+    "output_dir": "checkpoints",
+    "runs_dir": "runs"
+  },
+  "sampling": {
+    "n_tasks": 60,
+    "n_solutions": 240,
+    "pass_rate": 0.9833,
+    "tasks_solved": 60,
+    "unique_verified": 166,
+    "per_task": [
+      {
+        "instance_id": "train-r2-count_vowels-3",
+        "family": "count_vowels",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-fibonacci-1",
+        "family": "fibonacci",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-reverse_string-2",
+        "family": "reverse_string",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-sum_of_multiples-3",
+        "family": "sum_of_multiples",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-rotate_list-3",
+        "family": "rotate_list",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-binary_to_decimal-1",
+        "family": "binary_to_decimal",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-count_vowels-1",
+        "family": "count_vowels",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-fibonacci-2",
+        "family": "fibonacci",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-factorial-1",
+        "family": "factorial",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-second_largest-3",
+        "family": "second_largest",
+        "n_passed": 3,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-flatten_list-2",
+        "family": "flatten_list",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-factorial-3",
+        "family": "factorial",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-gcd_pair-0",
+        "family": "gcd_pair",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-is_prime-0",
+        "family": "is_prime",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-leap_year-2",
+        "family": "leap_year",
+        "n_passed": 3,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-second_largest-2",
+        "family": "second_largest",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-is_palindrome-1",
+        "family": "is_palindrome",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-leap_year-3",
+        "family": "leap_year",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-is_prime-3",
+        "family": "is_prime",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-is_palindrome-2",
+        "family": "is_palindrome",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-is_prime-2",
+        "family": "is_prime",
+        "n_passed": 3,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-reverse_words-3",
+        "family": "reverse_words",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-factorial-2",
+        "family": "factorial",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-digit_sum-2",
+        "family": "digit_sum",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-sum_of_multiples-1",
+        "family": "sum_of_multiples",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-digit_sum-0",
+        "family": "digit_sum",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-second_largest-1",
+        "family": "second_largest",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-gcd_pair-1",
+        "family": "gcd_pair",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-count_vowels-2",
+        "family": "count_vowels",
+        "n_passed": 3,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-second_largest-0",
+        "family": "second_largest",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-leap_year-1",
+        "family": "leap_year",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-flatten_list-0",
+        "family": "flatten_list",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-fibonacci-3",
+        "family": "fibonacci",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-rotate_list-1",
+        "family": "rotate_list",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-digit_sum-3",
+        "family": "digit_sum",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-sum_of_multiples-0",
+        "family": "sum_of_multiples",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-reverse_string-3",
+        "family": "reverse_string",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-reverse_words-2",
+        "family": "reverse_words",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-flatten_list-3",
+        "family": "flatten_list",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-reverse_string-0",
+        "family": "reverse_string",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-rotate_list-2",
+        "family": "rotate_list",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-is_palindrome-0",
+        "family": "is_palindrome",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-gcd_pair-2",
+        "family": "gcd_pair",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-gcd_pair-3",
+        "family": "gcd_pair",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-is_palindrome-3",
+        "family": "is_palindrome",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-sum_of_multiples-2",
+        "family": "sum_of_multiples",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-factorial-0",
+        "family": "factorial",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-count_vowels-0",
+        "family": "count_vowels",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-is_prime-1",
+        "family": "is_prime",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-digit_sum-1",
+        "family": "digit_sum",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-binary_to_decimal-3",
+        "family": "binary_to_decimal",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-reverse_words-1",
+        "family": "reverse_words",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-rotate_list-0",
+        "family": "rotate_list",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-flatten_list-1",
+        "family": "flatten_list",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-fibonacci-0",
+        "family": "fibonacci",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-leap_year-0",
+        "family": "leap_year",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-reverse_words-0",
+        "family": "reverse_words",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-binary_to_decimal-0",
+        "family": "binary_to_decimal",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-binary_to_decimal-2",
+        "family": "binary_to_decimal",
+        "n_passed": 4,
+        "n_samples": 4
+      },
+      {
+        "instance_id": "train-r2-reverse_string-1",
+        "family": "reverse_string",
+        "n_passed": 4,
+        "n_samples": 4
+      }
+    ]
+  },
+  "accum_size": 632,
+  "train": {
+    "train_loss": 0.0963,
+    "n_examples": 632,
+    "skipped_long": 0,
+    "adapter_dir": "/content/zero-data-meta-evolver/checkpoints/round-2",
+    "adapter_sha256_16": "138b9c94cc0c02b6",
+    "dtype": "torch.bfloat16"
+  },
+  "eval": {
+    "pass@1": 1.0,
+    "pass@4": 0.9889,
+    "n_tasks": 90,
+    "per_family": {
+      "is_prime": {
+        "n": 6,
+        "pass1": 6,
+        "passk": 6
+      },
+      "reverse_string": {
+        "n": 6,
+        "pass1": 6,
+        "passk": 6
+      },
+      "binary_to_decimal": {
+        "n": 6,
+        "pass1": 6,
+        "passk": 6
+      },
+      "leap_year": {
+        "n": 6,
+        "pass1": 6,
+        "passk": 6
+      },
+      "second_largest": {
+        "n": 6,
+        "pass1": 6,
+        "passk": 6
+      },
+      "digit_sum": {
+        "n": 6,
+        "pass1": 6,
+        "passk": 6
+      },
+      "sum_of_multiples": {
+        "n": 6,
+        "pass1": 6,
+        "passk": 5
+      },
+      "is_palindrome": {
+        "n": 6,
+        "pass1": 6,
+        "passk": 6
+      },
+      "gcd_pair": {
+        "n": 6,
+        "pass1": 6,
+        "passk": 6
+      },
+      "rotate_list": {
+        "n": 6,
+        "pass1": 6,
+        "passk": 6
+      },
+      "count_vowels": {
+        "n": 6,
+        "pass1": 6,
+        "passk": 6
+      },
+      "factorial": {
+        "n": 6,
+        "pass1": 6,
+        "passk": 6
+      },
+      "fibonacci": {
+        "n": 6,
+        "pass1": 6,
+        "passk": 6
+      },
+      "reverse_words": {
+        "n": 6,
+        "pass1": 6,
+        "passk": 6
+      },
+      "flatten_list": {
+        "n": 6,
+        "pass1": 6,
+        "passk": 6
+      }
+    }
+  },
+  "status": "ok",
+  "seconds": 974.4
+}
