@@ -101,6 +101,70 @@ def leap_year(y):
     return y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)
 
 
+def run_length_encode(s):
+    if not s:
+        return ""
+    out = []
+    cur = s[0]
+    count = 1
+    for ch in s[1:]:
+        if ch == cur:
+            count += 1
+        else:
+            out.append(f"{cur}{count}")
+            cur = ch
+            count = 1
+    out.append(f"{cur}{count}")
+    return "".join(out)
+
+
+def binary_search(lst, x):
+    lo, hi = 0, len(lst) - 1
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        if lst[mid] == x:
+            return mid
+        if lst[mid] < x:
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return -1
+
+
+def merge_sorted(a, b):
+    out = []
+    i = j = 0
+    while i < len(a) and j < len(b):
+        if a[i] <= b[j]:
+            out.append(a[i])
+            i += 1
+        else:
+            out.append(b[j])
+            j += 1
+    out.extend(a[i:])
+    out.extend(b[j:])
+    return out
+
+
+def caesar_cipher(s, k):
+    out = []
+    for ch in s:
+        if "a" <= ch <= "z":
+            out.append(chr((ord(ch) - ord("a") + k) % 26 + ord("a")))
+        elif "A" <= ch <= "Z":
+            out.append(chr((ord(ch) - ord("A") + k) % 26 + ord("A")))
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def pascal_row(n):
+    row = [1]
+    for _ in range(n):
+        row = [1] + [row[i] + row[i + 1] for i in range(len(row) - 1)] + [1]
+    return row
+
+
 # ---------------------------------------------------------------------------
 # Generator input acak per keluarga (rentang dipilih agar butuh logika nyata,
 # bukan hafalan contoh di prompt).
@@ -187,6 +251,44 @@ def _gen_leap_year(rng):
     if rng.random() < 0.4:
         return (rng.choice([1900, 2000, 2100, 2400, 2024, 2023, 1999, 1800]),)
     return (rng.randint(1900, 2100),)
+
+
+def _gen_run_length_encode(rng):
+    parts = []
+    for _ in range(rng.randint(1, 6)):
+        ch = rng.choice("abc")
+        parts.append(ch * rng.randint(1, 5))
+    return ("".join(parts),)
+
+
+def _gen_binary_search(rng):
+    n = rng.randint(1, 12)
+    lst = sorted(rng.sample(range(-50, 50), n))
+    if rng.random() < 0.5:
+        x = rng.choice(lst)  # pasti ada
+    else:
+        x = rng.randint(-60, 60)  # bisa ada / tidak ada
+    return (lst, x)
+
+
+def _gen_merge_sorted(rng):
+    a = sorted(rng.randint(-50, 50) for _ in range(rng.randint(0, 6)))
+    b = sorted(rng.randint(-50, 50) for _ in range(rng.randint(0, 6)))
+    return (a, b)
+
+
+def _gen_caesar_cipher(rng):
+    if rng.random() < 0.5:
+        s = rng.choice(["hello", "World", "Python 3.11", "abcXYZ", "a", "",
+                        "Zig Zag!"])
+    else:
+        s = "".join(rng.choice("abcdefghijklmnopqrstuvwxyzABCXYZ 012!")
+                    for _ in range(rng.randint(1, 12)))
+    return (s, rng.randint(0, 30))  # k > 26 menguji wrap-around
+
+
+def _gen_pascal_row(rng):
+    return (rng.randint(0, 10),)
 
 
 # ---------------------------------------------------------------------------
@@ -305,6 +407,53 @@ FAMILIES = [
         "signature": "def leap_year(y):",
         "example_args": [(2024,), (1900,)],
         "gen_inputs": _gen_leap_year,
+    },
+    # --- Keluarga tambahan (level lebih sulit; ditambahkan agar kolam eval
+    #     tidak jenuh — pass@1 sempat 1.000 pada 15 keluarga pertama) --------
+    {
+        "name": "run_length_encode", "func": "run_length_encode",
+        "ref": run_length_encode,
+        "description": ("Compress the string s with run-length encoding: each run of "
+                        "consecutive identical characters becomes the character "
+                        "followed by its count (e.g. 'aaabb' -> 'a3b2'). "
+                        "An empty string returns an empty string."),
+        "signature": "def run_length_encode(s):",
+        "example_args": [("aaabb",)],  # -> 'a3b2'
+        "gen_inputs": _gen_run_length_encode,
+    },
+    {
+        "name": "binary_search", "func": "binary_search", "ref": binary_search,
+        "description": ("Given a sorted (ascending) list lst and a value x, return "
+                        "the index of x in lst, or -1 if x is not present."),
+        "signature": "def binary_search(lst, x):",
+        "example_args": [([1, 3, 5, 7], 3)],  # -> 1
+        "gen_inputs": _gen_binary_search,
+    },
+    {
+        "name": "merge_sorted", "func": "merge_sorted", "ref": merge_sorted,
+        "description": ("Given two sorted (ascending) lists of integers a and b, "
+                        "return one sorted list containing all elements of both "
+                        "(duplicates kept)."),
+        "signature": "def merge_sorted(a, b):",
+        "example_args": [([1, 3, 5], [2, 4])],  # -> [1, 2, 3, 4, 5]
+        "gen_inputs": _gen_merge_sorted,
+    },
+    {
+        "name": "caesar_cipher", "func": "caesar_cipher", "ref": caesar_cipher,
+        "description": ("Shift every letter of s by k positions forward in the "
+                        "alphabet, wrapping around (z -> a), preserving case. "
+                        "Non-letter characters stay unchanged. k may exceed 26."),
+        "signature": "def caesar_cipher(s, k):",
+        "example_args": [("abc", 1)],  # -> 'bcd'
+        "gen_inputs": _gen_caesar_cipher,
+    },
+    {
+        "name": "pascal_row", "func": "pascal_row", "ref": pascal_row,
+        "description": ("Return row n (0-indexed) of Pascal's triangle as a list "
+                        "of n+1 integers (row 0 is [1])."),
+        "signature": "def pascal_row(n):",
+        "example_args": [(3,)],  # -> [1, 3, 3, 1]
+        "gen_inputs": _gen_pascal_row,
     },
 ]
 

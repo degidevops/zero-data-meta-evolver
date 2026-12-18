@@ -72,7 +72,7 @@ python -m src.run_round --rounds 5 --start-round 3            # resume
 
 | File | Peran |
 |---|---|
-| `src/taskgen.py` | kolam tugas parametrik: 15 keluarga (ref impl + generator hidden tests, deterministik) |
+| `src/taskgen.py` | kolam tugas parametrik: 20 keluarga (ref impl + generator hidden tests, deterministik) |
 | `src/verifier.py` | ekstrak kode dari output model → sandbox subprocess (timeout, limit memori) → hidden tests → reward biner |
 | `src/model_io.py` | muat Qwen3 (auto bf16/fp16 — T4 jatuh ke fp16), chat template, generate batch |
 | `src/train_rft.py` | RFT: LoRA SFT dgn label masking — model hanya belajar dari solusi terverifikasi |
