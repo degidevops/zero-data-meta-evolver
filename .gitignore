@@ -1,5 +1,7 @@
 # Bobot model & file besar — JANGAN masuk git
 checkpoints/
+checkpoints_smoke/
+runs_smoke/
 *.gguf
 *.safetensors
 *.bin

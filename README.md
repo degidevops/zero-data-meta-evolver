@@ -37,10 +37,24 @@ checkpoints/  bobot model — TIDAK masuk git (lihat .gitignore)
    https://colab.research.google.com/github/degidevops/zero-data-meta-evolver/blob/main/notebooks/phase0_colab.ipynb)
    — notebook dimuat langsung dari GitHub, tidak perlu upload manual
 2. **Runtime → Change runtime type → Accelerator: T4 GPU**
-3. Jalankan sel dari atas: cek GPU → clone repo → install → **smoke test** (~5 menit,
+3. Jalankan sel dari atas: cek GPU → clone repo → install → **setup sinkronisasi**
+   (GITHUB_TOKEN opsional + mount Google Drive) → **smoke test** (~5 menit,
    verifikasi seluruh pipeline dgn angka kecil) → run riil 5 ronde (~50–90 menit)
-4. Selesai: download `fase0_artifacts.zip` (runs/ + checkpoints/) dan kirim balik —
-   log di-commit ke repo ini, lalu dianalisis per keluarga tugas
+4. Selesai — **tidak perlu kirim apa-apa**: log (`runs/`) ter-push otomatis ke
+   GitHub tiap ronde, checkpoint di-backup ke Drive/HF Hub tiap ronde.
+
+### Sinkronisasi otomatis & ketahanan terhadap reset Colab
+
+- **Log per ronde** (`runs/log.md` + `runs/ronde-N.json`) → auto commit + push ke
+  GitHub tiap ronde (butuh `GITHUB_TOKEN`, scope *Contents: read/write* pada repo ini).
+- **Checkpoint** (`dataset_accum.jsonl` + `checkpoints/round-N/`) → auto backup tiap
+  ronde ke Google Drive (`MyDrive/zero-data-meta-evolver/checkpoints/`) atau
+  Hugging Face Hub (jika `HF_TOKEN` + `sync.hf_repo` di-set; backend `auto`).
+- **Colab reset / sesi terputus?** Ulangi sel 1–3 (+ mount Drive), jalankan ulang
+  sel run yang sama — state dipulihkan dan training **lanjut dari ronde terakhir**
+  (auto-resume; `--start-round N` untuk manual, `--fresh` untuk mulai bersih).
+- Semua sync bersifat *best-effort*: gagal koneksi/token tidak pernah menghentikan
+  training. Smoke test memakai `runs_smoke/` + `checkpoints_smoke/` dan tidak sync.
 
 CLI manual (Linux/GPU mana pun):
 
@@ -61,6 +75,7 @@ python -m src.run_round --rounds 5 --start-round 3            # resume
 | `src/train_rft.py` | RFT: LoRA SFT dgn label masking — model hanya belajar dari solusi terverifikasi |
 | `src/evaluate.py` | evaluasi held-out beku: pass@1 (greedy) & pass@k (sampling) + breakdown per keluarga |
 | `src/run_round.py` | orkestrasi ronde: sample → generate → verifikasi → akumulasi dataset (balance cap) → train → eval → log + gerbang anti-collapse |
+| `src/sync.py` | sinkronisasi per ronde: push log ke GitHub + backup/restore checkpoint (Drive/HF Hub) + deteksi auto-resume |
 
 Safeguard anti-collapse Fase 0: hanya solusi terverifikasi eksekusi (bukan penilaian
 diri model), cap + balance dataset per keluarga, kolam eval beku tak pernah dipakai
@@ -76,7 +91,10 @@ dicatat di log run, bukan file-nya.
 **Alur per ronde latihan:**
 1. Commit semua perubahan kode/konfigurasi
 2. Jalankan training → log metrik tertulis ke `runs/ronde-N.json`
-3. Commit log + tag: `git tag round-N-heldout-X.XX`
+   (di Colab: otomatis di-commit & push per ronde oleh `src/sync.py` —
+   commit dengan nama `colab-auto-sync`)
+3. Commit log + tag: `git tag round-N-heldout-X.XX` (tag dibuat setelah analisis,
+   bukan oleh auto-sync)
 
 **Revert:** `git checkout <tag>` → konfigurasi ronde sebelumnya kembali utuh
 → jalankan ulang. Setiap state bisa direproduksi dari tag + config + seed.

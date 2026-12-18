@@ -34,5 +34,11 @@
   },
   "collapse_gate": 0.8,
   "output_dir": "checkpoints",
-  "runs_dir": "runs"
+  "runs_dir": "runs",
+  "sync": {
+    "git_push": true,
+    "checkpoint_backend": "auto",
+    "drive_subfolder": "zero-data-meta-evolver/checkpoints",
+    "hf_repo": ""
+  }
 }

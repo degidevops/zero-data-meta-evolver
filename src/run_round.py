@@ -11,7 +11,13 @@ Alur per ronde r:
 
 Pemakaian (dari root repo):
     python -m src.run_round --config configs/phase0.json [--smoke]
-    python -m src.run_round --rounds 5 --start-round 3   # lanjut setelah terputus
+    python -m src.run_round --rounds 5 --start-round 3   # lanjut manual dari ronde 3
+    python -m src.run_round --fresh                     # mulai bersih dari ronde 1
+
+Default: AUTO-RESUME — bila checkpoints/ memuat adapter, loop lanjut dari
+ronde berikutnya (setelah Colab reset + restore dari Drive/Hub, jalankan ulang
+sel yang sama; training tidak mengulang). Setiap ronde juga otomatis:
+backup checkpoint (Drive/HF Hub) + push runs/ ke GitHub (lihat src/sync.py).
 """
 from __future__ import annotations
 
@@ -19,6 +25,7 @@ import argparse
 import json
 import os
 import random
+import shutil
 import subprocess
 import sys
 import time
@@ -245,6 +252,15 @@ def run_round(r, cfg, log=print):
     with open(os.path.join(runs, f"ronde-{r}.json"), "w") as f:
         json.dump(d, f, indent=2, ensure_ascii=False)
     append_log_md(runs, d)
+
+    # --- 8. Sinkronisasi otomatis (best-effort; smoke tidak pernah sync) ----
+    if not cfg.get("_smoke"):
+        try:
+            from src import sync
+            sync.backup_checkpoints(ckpt, r, cfg, log=logf)
+            sync.git_sync_logs(d, cfg, log=logf)
+        except Exception as e:
+            logf(f"⚠️ sync gagal (training tidak terpengaruh): {e}")
     return d
 
 
@@ -259,13 +275,20 @@ def main():
                     help="mode uji cepat: angka kecil, verifikasi pipeline end-to-end")
     ap.add_argument("--rounds", type=int, default=None,
                     help="override jumlah ronde (default dari config)")
-    ap.add_argument("--start-round", type=int, default=1,
-                    help="lanjut dari ronde ini (resume setelah terputus)")
+    ap.add_argument("--start-round", type=int, default=None,
+                    help="lanjut manual dari ronde ini (default: auto-resume "
+                         "dari checkpoint terakhir)")
+    ap.add_argument("--fresh", action="store_true",
+                    help="mulai bersih dari ronde 1: hapus checkpoints lokal "
+                         "dan abaikan state remote")
     args = ap.parse_args()
 
     cfg = load_config(args.config)
     if args.smoke:
         cfg["_smoke"] = True
+        # smoke test TIDAK boleh menyentuh runs/ & checkpoints/ riil (dan tidak sync)
+        cfg["runs_dir"] = "runs_smoke"
+        cfg["output_dir"] = "checkpoints_smoke"
         cfg["tasks_per_round"] = 30          # 2 per keluarga
         cfg["samples_per_task"] = 2
         cfg["max_new_tokens"] = 256
@@ -277,8 +300,32 @@ def main():
         cfg["train"]["logging_steps"] = 1
         print("=== MODE SMOKE: pipeline diverifikasi dengan angka kecil ===")
 
+    ckpt = os.path.join(ROOT, cfg.get("output_dir", "checkpoints"))
+    if args.smoke:
+        start = 1
+    elif args.fresh:
+        if os.path.isdir(ckpt):
+            shutil.rmtree(ckpt)
+        os.makedirs(ckpt, exist_ok=True)
+        start = 1
+        print("=== MODE FRESH: state lokal dihapus — mulai dari ronde 1 ===")
+    else:
+        # Pulihkan state dari storage persisten bila lokal kosong (Colab reset)
+        try:
+            from src import sync
+            sync.restore_checkpoints(ckpt, cfg, print)
+            start = args.start_round or sync.detect_start_round(ckpt, print)
+        except Exception as e:
+            print(f"⚠️ sync/restore gagal — lanjut tanpa resume: {e}")
+            start = args.start_round or 1
+        if args.start_round is not None:
+            start = args.start_round  # override eksplisit selalu menang
+        if start > 1:
+            print(f"=== RESUME: state ronde 1..{start - 1} terdeteksi — "
+                  f"lanjut dari ronde {start} (pakai --fresh untuk mulai bersih) ===")
+
     rounds = args.rounds or cfg["rounds"]
-    for r in range(args.start_round, args.start_round + rounds):
+    for r in range(start, start + rounds):
         d = run_round(r, cfg)
         if d["status"] == "COLLAPSE_WARNING":
             print("\n⚠️ Collapse terdeteksi — loop dihentikan sebelum merusak model.")
