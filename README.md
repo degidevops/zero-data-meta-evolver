@@ -29,6 +29,40 @@ runs/         LOG per ronde (JSON/teks) — DI-COMMIT ke git
 checkpoints/  bobot model — TIDAK masuk git (lihat .gitignore)
 ```
 
+## Cara menjalankan (Fase 0 di Colab)
+
+1. Buka [Colab](https://colab.research.google.com) → **File → Open notebook → GitHub** →
+   `degidevops/zero-data-meta-evolver` → `notebooks/phase0_colab.ipynb`
+2. **Runtime → Change runtime type → Accelerator: T4 GPU**
+3. Jalankan sel dari atas: cek GPU → clone repo → install → **smoke test** (~5 menit,
+   verifikasi seluruh pipeline dgn angka kecil) → run riil 5 ronde (~50–90 menit)
+4. Selesai: download `fase0_artifacts.zip` (runs/ + checkpoints/) dan kirim balik —
+   log di-commit ke repo ini, lalu dianalisis per keluarga tugas
+
+CLI manual (Linux/GPU mana pun):
+
+```bash
+pip install "transformers>=4.51" peft accelerate
+python -m src.run_round --config configs/phase0.json --smoke  # cek pipeline
+python -m src.run_round --config configs/phase0.json          # 5 ronde
+python -m src.run_round --rounds 5 --start-round 3            # resume
+```
+
+### Modul pipeline
+
+| File | Peran |
+|---|---|
+| `src/taskgen.py` | kolam tugas parametrik: 15 keluarga (ref impl + generator hidden tests, deterministik) |
+| `src/verifier.py` | ekstrak kode dari output model → sandbox subprocess (timeout, limit memori) → hidden tests → reward biner |
+| `src/model_io.py` | muat Qwen3 (auto bf16/fp16 — T4 jatuh ke fp16), chat template, generate batch |
+| `src/train_rft.py` | RFT: LoRA SFT dgn label masking — model hanya belajar dari solusi terverifikasi |
+| `src/evaluate.py` | evaluasi held-out beku: pass@1 (greedy) & pass@k (sampling) + breakdown per keluarga |
+| `src/run_round.py` | orkestrasi ronde: sample → generate → verifikasi → akumulasi dataset (balance cap) → train → eval → log + gerbang anti-collapse |
+
+Safeguard anti-collapse Fase 0: hanya solusi terverifikasi eksekusi (bukan penilaian
+diri model), cap + balance dataset per keluarga, kolam eval beku tak pernah dipakai
+train, dan gerbang collapse menghentikan loop bila pass@1 turun >20%.
+
 ## Strategi git: log & revert
 
 **Yang masuk git:** kode, konfigurasi, log run (`runs/`), catatan keputusan.
@@ -36,7 +70,7 @@ checkpoints/  bobot model — TIDAK masuk git (lihat .gitignore)
 Colab/Kaggle atau Hugging Face Hub). Adapter LoRA kecil: path + hash-nya
 dicatat di log run, bukan file-nya.
 
-**Alur per ronde训练:**
+**Alur per ronde latihan:**
 1. Commit semua perubahan kode/konfigurasi
 2. Jalankan training → log metrik tertulis ke `runs/ronde-N.json`
 3. Commit log + tag: `git tag round-N-heldout-X.XX`

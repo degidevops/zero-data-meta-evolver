@@ -1,0 +1,99 @@
+"""Loading model & generasi batch: base Qwen3 + adapter LoRA opsional.
+
+Catatan hardware: T4 (Turing) TIDAK mendukung bf16 — auto-detect memilih fp16
+di T4, bf16 di Ampere+ (L4/A100). fp32 hanya fallback CPU.
+"""
+from __future__ import annotations
+
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+_DTYPE_MAP = {
+    "auto": None, "bf16": torch.bfloat16, "fp16": torch.float16,
+    "float16": torch.float16, "fp32": torch.float32, "float32": torch.float32,
+}
+
+
+def resolve_dtype(name="auto"):
+    """Pilih dtype: 'auto' -> bf16 jika didukung, fp16 jika CUDA (T4), fp32 CPU."""
+    dt = _DTYPE_MAP.get((name or "auto").lower(), None)
+    if dt is not None:
+        return dt
+    if torch.cuda.is_available() and torch.cuda.is_bf16_supported():
+        return torch.bfloat16
+    if torch.cuda.is_available():
+        return torch.float16  # T4 / Turing
+    return torch.float32
+
+
+def chat_prompt(tok, prompt_text, thinking=False):
+    """Terapkan chat template Qwen3. Non-thinking mode (kode function pendek)."""
+    msgs = [{"role": "user", "content": prompt_text}]
+    try:
+        return tok.apply_chat_template(msgs, tokenize=False,
+                                       add_generation_prompt=True,
+                                       enable_thinking=thinking)
+    except TypeError:
+        # tokenizer lama tanpa parameter enable_thinking
+        return tok.apply_chat_template(msgs, tokenize=False,
+                                       add_generation_prompt=True)
+
+
+def load_base(model_id, dtype="auto", device=None):
+    dt = resolve_dtype(dtype)
+    tok = AutoTokenizer.from_pretrained(model_id)
+    if tok.pad_token_id is None:
+        tok.pad_token_id = tok.eos_token_id
+    model = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype=dt)
+    dev = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    model.to(dev)
+    model.eval()
+    return model, tok
+
+
+def load_with_adapter(model, tok, adapter_path):
+    """Bungkus base model dengan adapter LoRA hasil ronde sebelumnya."""
+    from peft import PeftModel
+    m = PeftModel.from_pretrained(model, adapter_path)
+    m.eval()
+    return m, tok
+
+
+@torch.no_grad()
+def generate_many(model, tok, prompts, n_samples=1, max_new_tokens=384,
+                  temperature=0.9, top_p=0.95, batch_size=8):
+    """Generasi batch: tiap prompt diulang n_samples kali (suhu sama -> diversity).
+
+    temperature=None atau <=0 -> greedy (do_sample=False), dipakai untuk pass@1.
+    Return: list of list[str], shapes = (len(prompts), n_samples).
+    """
+    old_side = tok.padding_side
+    tok.padding_side = "left"  # wajib untuk generasi batch
+    texts = []
+    for p in prompts:
+        pt = chat_prompt(tok, p)
+        texts.extend([pt] * n_samples)
+
+    results = []
+    do_sample = temperature is not None and temperature > 0
+    for i in range(0, len(texts), batch_size):
+        chunk = texts[i:i + batch_size]
+        enc = tok(chunk, return_tensors="pt", padding=True, add_special_tokens=False)
+        enc = {k: v.to(model.device) for k, v in enc.items()}
+        kw = dict(max_new_tokens=max_new_tokens, do_sample=do_sample,
+                  pad_token_id=tok.pad_token_id)
+        if do_sample:
+            kw.update(temperature=temperature, top_p=top_p)
+        ids = model.generate(**enc, **kw)
+        new = ids[:, enc["input_ids"].shape[1]:]
+        results.extend(tok.batch_decode(new, skip_special_tokens=True))
+
+    tok.padding_side = old_side
+    return [results[i * n_samples:(i + 1) * n_samples] for i in range(len(prompts))]
+
+
+def free_memory():
+    import gc
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
