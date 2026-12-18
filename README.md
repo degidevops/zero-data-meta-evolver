@@ -41,19 +41,19 @@ checkpoints/  bobot model — TIDAK masuk git (lihat .gitignore)
    (GITHUB_TOKEN opsional + mount Google Drive) → **smoke test** (~5 menit,
    verifikasi seluruh pipeline dgn angka kecil) → run riil 5 ronde (~50–90 menit)
 4. Selesai — **tidak perlu kirim apa-apa**: log (`runs/`) ter-push otomatis ke
-   GitHub tiap ronde, checkpoint di-backup ke Drive/HF Hub tiap ronde.
+   GitHub tiap ronde, checkpoint di-backup ke Hugging Face Hub tiap ronde.
 
 ### Sinkronisasi otomatis & ketahanan terhadap reset Colab
 
 - **Log per ronde** (`runs/log.md` + `runs/ronde-N.json`) → auto commit + push ke
   GitHub tiap ronde (butuh `GITHUB_TOKEN`, scope *Contents: read/write* pada repo ini).
 - **Checkpoint** (`dataset_accum.jsonl` + `checkpoints/round-N/`) → auto backup tiap
-  ronde ke Google Drive (`MyDrive/zero-data-meta-evolver/checkpoints/`) atau
-  Hugging Face Hub. Backend `auto` memilih Drive bila ter-mount, selain itu HF Hub
-  (repo privat `degimaru/zdme-checkpoints` — sudah di-set di `configs/phase0.json`
-  dan dibuat otomatis bila belum ada; butuh `HF_TOKEN` di Colab atau login
-  `huggingface-cli` di mesin lokal).
-- **Colab reset / sesi terputus?** Ulangi sel 1–3 (+ mount Drive), jalankan ulang
+  ronde ke **Hugging Face Hub** (repo privat `degimaru/zdme-checkpoints` — sudah
+  di-set di `configs/phase0.json`, backend `hf`, dibuat otomatis bila belum ada;
+  butuh `HF_TOKEN` di Colab atau login `huggingface-cli` di mesin lokal).
+  Google Drive tidak lagi dipakai (menghemat kuota Drive; backend `auto`/`drive`
+  masih tersedia di `src/sync.py` bila diperlukan).
+- **Colab reset / sesi terputus?** Ulangi sel 1–3, jalankan ulang
   sel run yang sama — state dipulihkan dan training **lanjut dari ronde terakhir**
   (auto-resume; `--start-round N` untuk manual, `--fresh` untuk mulai bersih).
 - Semua sync bersifat *best-effort*: gagal koneksi/token tidak pernah menghentikan

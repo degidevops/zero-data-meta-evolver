@@ -37,7 +37,7 @@
   "runs_dir": "runs",
   "sync": {
     "git_push": true,
-    "checkpoint_backend": "auto",
+    "checkpoint_backend": "hf",
     "drive_subfolder": "zero-data-meta-evolver/checkpoints",
     "hf_repo": "degimaru/zdme-checkpoints"
   }
