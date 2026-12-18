@@ -1,0 +1,22 @@
+# Bobot model & file besar — JANGAN masuk git
+checkpoints/
+*.gguf
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+*.h5
+wandb/
+outputs/
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# OS
+.DS_Store
+*.tmp
+checkpoints/*
+!checkpoints/.gitkeep
