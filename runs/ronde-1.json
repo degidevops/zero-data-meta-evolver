@@ -1,7 +1,7 @@
 {
   "round": 1,
-  "timestamp": "2026-12-18T15:11:58.070606+00:00",
-  "git": "05309df",
+  "timestamp": "2026-12-19T05:06:53.067435+00:00",
+  "git": "68fe19c",
   "smoke": false,
   "config": {
     "model": "Qwen/Qwen3-0.6B",
@@ -14,7 +14,7 @@
     "gen_temperature": 0.9,
     "gen_top_p": 0.95,
     "gen_batch_size": 8,
-    "eval_pool_per_family": 6,
+    "eval_pool_per_family": 10,
     "eval_pass_k": 4,
     "verifier": {
       "timeout_sec": 10,
@@ -38,21 +38,26 @@
       "eval": 777
     },
     "collapse_gate": 0.8,
+    "dead_family_gate": {
+      "min_rounds": 3,
+      "retest_every": 5
+    },
     "output_dir": "checkpoints",
     "runs_dir": "runs",
     "sync": {
       "git_push": true,
-      "checkpoint_backend": "auto",
+      "checkpoint_backend": "hf",
       "drive_subfolder": "zero-data-meta-evolver/checkpoints",
       "hf_repo": "degimaru/zdme-checkpoints"
     }
   },
+  "families_sig": "c345fc6a0690",
   "sampling": {
     "n_tasks": 60,
     "n_solutions": 240,
-    "pass_rate": 0.6375,
+    "pass_rate": 0.6708,
     "tasks_solved": 52,
-    "unique_verified": 110,
+    "unique_verified": 124,
     "per_task": [
       {
         "instance_id": "train-r1-fibonacci-2",
@@ -63,19 +68,19 @@
       {
         "instance_id": "train-r1-binary_to_decimal-1",
         "family": "binary_to_decimal",
-        "n_passed": 1,
+        "n_passed": 0,
         "n_samples": 4
       },
       {
         "instance_id": "train-r1-caesar_cipher-0",
         "family": "caesar_cipher",
-        "n_passed": 0,
+        "n_passed": 1,
         "n_samples": 4
       },
       {
         "instance_id": "train-r1-second_largest-0",
         "family": "second_largest",
-        "n_passed": 2,
+        "n_passed": 3,
         "n_samples": 4
       },
       {
@@ -117,7 +122,7 @@
       {
         "instance_id": "train-r1-run_length_encode-1",
         "family": "run_length_encode",
-        "n_passed": 3,
+        "n_passed": 0,
         "n_samples": 4
       },
       {
@@ -189,7 +194,7 @@
       {
         "instance_id": "train-r1-leap_year-0",
         "family": "leap_year",
-        "n_passed": 4,
+        "n_passed": 3,
         "n_samples": 4
       },
       {
@@ -219,13 +224,13 @@
       {
         "instance_id": "train-r1-factorial-0",
         "family": "factorial",
-        "n_passed": 2,
+        "n_passed": 3,
         "n_samples": 4
       },
       {
         "instance_id": "train-r1-sum_of_multiples-1",
         "family": "sum_of_multiples",
-        "n_passed": 1,
+        "n_passed": 4,
         "n_samples": 4
       },
       {
@@ -243,7 +248,7 @@
       {
         "instance_id": "train-r1-gcd_pair-1",
         "family": "gcd_pair",
-        "n_passed": 1,
+        "n_passed": 2,
         "n_samples": 4
       },
       {
@@ -261,13 +266,13 @@
       {
         "instance_id": "train-r1-run_length_encode-0",
         "family": "run_length_encode",
-        "n_passed": 1,
+        "n_passed": 4,
         "n_samples": 4
       },
       {
         "instance_id": "train-r1-merge_sorted-2",
         "family": "merge_sorted",
-        "n_passed": 1,
+        "n_passed": 3,
         "n_samples": 4
       },
       {
@@ -285,13 +290,13 @@
       {
         "instance_id": "train-r1-binary_search-2",
         "family": "binary_search",
-        "n_passed": 4,
+        "n_passed": 2,
         "n_samples": 4
       },
       {
         "instance_id": "train-r1-factorial-2",
         "family": "factorial",
-        "n_passed": 3,
+        "n_passed": 4,
         "n_samples": 4
       },
       {
@@ -315,7 +320,7 @@
       {
         "instance_id": "train-r1-second_largest-1",
         "family": "second_largest",
-        "n_passed": 2,
+        "n_passed": 1,
         "n_samples": 4
       },
       {
@@ -327,7 +332,7 @@
       {
         "instance_id": "train-r1-leap_year-1",
         "family": "leap_year",
-        "n_passed": 4,
+        "n_passed": 3,
         "n_samples": 4
       },
       {
@@ -351,7 +356,7 @@
       {
         "instance_id": "train-r1-rotate_list-1",
         "family": "rotate_list",
-        "n_passed": 0,
+        "n_passed": 1,
         "n_samples": 4
       },
       {
@@ -405,133 +410,134 @@
       {
         "instance_id": "train-r1-merge_sorted-1",
         "family": "merge_sorted",
-        "n_passed": 1,
+        "n_passed": 3,
         "n_samples": 4
       },
       {
         "instance_id": "train-r1-second_largest-2",
         "family": "second_largest",
-        "n_passed": 1,
+        "n_passed": 2,
         "n_samples": 4
       }
-    ]
+    ],
+    "skipped_families": []
   },
-  "accum_size": 110,
+  "accum_size": 124,
   "train": {
-    "train_loss": 0.0994,
-    "n_examples": 110,
+    "train_loss": 0.0924,
+    "n_examples": 124,
     "skipped_long": 0,
     "adapter_dir": "/content/zero-data-meta-evolver/checkpoints/round-1",
-    "adapter_sha256_16": "228d06d334abb25c",
+    "adapter_sha256_16": "62a9eb4010997b8b",
     "dtype": "torch.bfloat16"
   },
   "eval": {
-    "pass@1": 0.8083,
-    "pass@4": 0.875,
-    "n_tasks": 120,
+    "pass@1": 0.915,
+    "pass@4": 0.965,
+    "n_tasks": 200,
     "per_family": {
-      "reverse_string": {
-        "n": 6,
-        "pass1": 6,
-        "passk": 6
-      },
-      "pascal_row": {
-        "n": 6,
-        "pass1": 0,
-        "passk": 0
-      },
-      "rotate_list": {
-        "n": 6,
-        "pass1": 0,
-        "passk": 3
-      },
-      "fibonacci": {
-        "n": 6,
-        "pass1": 6,
-        "passk": 6
-      },
-      "factorial": {
-        "n": 6,
-        "pass1": 6,
-        "passk": 6
-      },
-      "count_vowels": {
-        "n": 6,
-        "pass1": 6,
-        "passk": 6
-      },
-      "binary_to_decimal": {
-        "n": 6,
-        "pass1": 6,
-        "passk": 6
-      },
-      "gcd_pair": {
-        "n": 6,
-        "pass1": 6,
-        "passk": 6
-      },
-      "run_length_encode": {
-        "n": 6,
-        "pass1": 6,
-        "passk": 6
-      },
-      "reverse_words": {
-        "n": 6,
-        "pass1": 6,
-        "passk": 6
-      },
-      "is_palindrome": {
-        "n": 6,
-        "pass1": 6,
-        "passk": 6
-      },
       "caesar_cipher": {
-        "n": 6,
-        "pass1": 0,
-        "passk": 0
-      },
-      "binary_search": {
-        "n": 6,
-        "pass1": 6,
-        "passk": 6
-      },
-      "is_prime": {
-        "n": 6,
-        "pass1": 6,
-        "passk": 6
-      },
-      "sum_of_multiples": {
-        "n": 6,
-        "pass1": 6,
-        "passk": 6
-      },
-      "second_largest": {
-        "n": 6,
-        "pass1": 1,
-        "passk": 6
-      },
-      "flatten_list": {
-        "n": 6,
-        "pass1": 6,
-        "passk": 6
-      },
-      "merge_sorted": {
-        "n": 6,
-        "pass1": 6,
-        "passk": 6
-      },
-      "digit_sum": {
-        "n": 6,
-        "pass1": 6,
-        "passk": 6
+        "n": 10,
+        "pass1": 10,
+        "passk": 10
       },
       "leap_year": {
-        "n": 6,
+        "n": 10,
+        "pass1": 10,
+        "passk": 10
+      },
+      "digit_sum": {
+        "n": 10,
+        "pass1": 10,
+        "passk": 10
+      },
+      "reverse_string": {
+        "n": 10,
+        "pass1": 10,
+        "passk": 10
+      },
+      "factorial": {
+        "n": 10,
+        "pass1": 10,
+        "passk": 10
+      },
+      "sum_of_multiples": {
+        "n": 10,
+        "pass1": 10,
+        "passk": 10
+      },
+      "pascal_row": {
+        "n": 10,
+        "pass1": 2,
+        "passk": 4
+      },
+      "is_palindrome": {
+        "n": 10,
+        "pass1": 10,
+        "passk": 10
+      },
+      "is_prime": {
+        "n": 10,
         "pass1": 6,
-        "passk": 6
+        "passk": 10
+      },
+      "merge_sorted": {
+        "n": 10,
+        "pass1": 10,
+        "passk": 9
+      },
+      "rotate_list": {
+        "n": 10,
+        "pass1": 5,
+        "passk": 10
+      },
+      "flatten_list": {
+        "n": 10,
+        "pass1": 10,
+        "passk": 10
+      },
+      "run_length_encode": {
+        "n": 10,
+        "pass1": 10,
+        "passk": 10
+      },
+      "binary_search": {
+        "n": 10,
+        "pass1": 10,
+        "passk": 10
+      },
+      "reverse_words": {
+        "n": 10,
+        "pass1": 10,
+        "passk": 10
+      },
+      "binary_to_decimal": {
+        "n": 10,
+        "pass1": 10,
+        "passk": 10
+      },
+      "fibonacci": {
+        "n": 10,
+        "pass1": 10,
+        "passk": 10
+      },
+      "count_vowels": {
+        "n": 10,
+        "pass1": 10,
+        "passk": 10
+      },
+      "second_largest": {
+        "n": 10,
+        "pass1": 10,
+        "passk": 10
+      },
+      "gcd_pair": {
+        "n": 10,
+        "pass1": 10,
+        "passk": 10
       }
     }
   },
   "status": "ok",
-  "seconds": 933.2
+  "seconds": 1486.6
 }
