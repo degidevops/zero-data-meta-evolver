@@ -5,6 +5,9 @@ Alur per ronde r:
      keluarga mati bisa di-skip — lihat gerbang dead_family_gate)
   2. Generate n_samples solusi/tugas dengan model saat ini (base + adapter r-1)
   3. Verifikasi semua solusi (sandbox + hidden tests) -> reward biner
+  3b. (flag log_candidates) Logging SEMUA kandidat — lulus & gagal — plus verdict
+      verifier ke candidates_accum.jsonl; bahan latih prediktor lulus/gagal
+      (JEPA-T2). Solusi gagal TIDAK pernah masuk dataset RFT (dataset_accum.jsonl).
   4. Akumulasi solusi unik yang lulus ke dataset (di-cap & seimbang per keluarga)
   5. Latih adapter LoRA BARU dari base pada dataset akumulasi -> round-r/
   6. Evaluasi model (base + adapter r) pada kolam eval beku: pass@1 & pass@k
@@ -68,7 +71,7 @@ def load_accum(path):
     if not os.path.exists(path):
         return []
     out = []
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if line:
@@ -77,9 +80,41 @@ def load_accum(path):
 
 
 def save_accum(path, examples):
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         for ex in examples:
             f.write(json.dumps(ex, ensure_ascii=False) + "\n")
+
+
+def save_candidates(path, records, r):
+    """Tulis file log kandidat: pertahankan baris ronde lain, ganti baris ronde r.
+
+    Idempoten — bila ronde yang sama dijalankan ulang (resume/crash), entri
+    lamanya diganti, bukan diduplikasi. Tulis via .tmp + os.replace supaya
+    file lama tetap utuh bila proses mati di tengah jalan. Return jumlah
+    baris total setelah write.
+    """
+    existing = []
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.rstrip("\n")
+                if not line.strip():
+                    continue
+                try:
+                    d = json.loads(line)
+                except json.JSONDecodeError:
+                    existing.append(line)  # baris korup: pertahankan apa adanya
+                    continue
+                if d.get("round") != r:
+                    existing.append(line)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        for line in existing:
+            f.write(line + "\n")
+        for rec in records:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    os.replace(tmp, path)
+    return len(existing) + len(records)
 
 
 def balance_cap(examples, cap, seed=0):
@@ -181,6 +216,8 @@ def run_round(r, cfg, log=print):
     os.makedirs(ckpt, exist_ok=True)
     os.makedirs(runs, exist_ok=True)
     accum_path = os.path.join(ckpt, "dataset_accum.jsonl")
+    cand_path = os.path.join(ckpt, "candidates_accum.jsonl")
+    log_candidates = bool(cfg.get("log_candidates", False))
     adapter_dir = os.path.join(ckpt, f"round-{r}")
     logf = lambda *a: log(f"[ronde {r}]", *a, flush=True)
 
@@ -227,6 +264,7 @@ def run_round(r, cfg, log=print):
     timeout = vt.get("timeout_sec", 10)
     mem = vt.get("mem_limit_mb", 1024)
     verified, seen = [], set()
+    cand_records = []
     n_sols = n_passed = 0
     per_task = []
     for task, samples in zip(tasks, outs):
@@ -234,10 +272,20 @@ def run_round(r, cfg, log=print):
         for s in samples:
             n_sols += 1
             v = verifier.verify_solution(s, task, timeout, mem)
+            code = verifier.extract_code(s)
+            if log_candidates:
+                # Log SEMUA kandidat (lulus & gagal) + verdict verifier — bahan
+                # latih prediktor lulus/gagal JEPA-T2. Gagal tidak masuk RFT.
+                cand_records.append({
+                    "round": r, "family": task.family,
+                    "instance_id": task.instance_id, "prompt": task.prompt,
+                    "code": norm_code(code), "passed": bool(v["passed"]),
+                    "n_passed": v.get("n_passed"), "total": v.get("total"),
+                    "error": v.get("error"),
+                })
             if v["passed"]:
                 n_passed += 1
                 n_task_pass += 1
-                code = verifier.extract_code(s)
                 key = (task.instance_id, norm_code(code))
                 if key not in seen:
                     seen.add(key)
@@ -253,6 +301,14 @@ def run_round(r, cfg, log=print):
     tasks_solved = sum(1 for t in per_task if t["n_passed"] > 0)
     logf(f"verifikasi: {n_passed}/{n_sols} solusi lulus ({pass_rate:.1%}); "
          f"{tasks_solved}/{len(tasks)} tugas terpecahkan")
+
+    # --- 3b. Log kandidat (lulus + gagal) — bahan latih prediktor JEPA-T2 ----
+    if log_candidates:
+        n_cand_pass = sum(1 for c in cand_records if c["passed"])
+        total_lines = save_candidates(cand_path, cand_records, r)
+        logf(f"log kandidat: {len(cand_records)} baris ronde ini "
+             f"({n_cand_pass} lulus / {len(cand_records) - n_cand_pass} gagal); "
+             f"total {total_lines} baris -> {os.path.basename(cand_path)}")
 
     # --- 4. Akumulasi dataset (cap + seimbang) ------------------------------
     accum = load_accum(accum_path) + verified
@@ -302,6 +358,7 @@ def run_round(r, cfg, log=print):
             "pass_rate": round(pass_rate, 4), "tasks_solved": tasks_solved,
             "unique_verified": len(verified), "per_task": per_task,
             "skipped_families": skipped,
+            "candidates_logged": (len(cand_records) if log_candidates else None),
         },
         "accum_size": len(accum),
         "train": train_stats,

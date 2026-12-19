@@ -4,7 +4,7 @@ Dua masalah yang dijawab:
 1. "Ribet kirim balik" — runs/ (log.md + ronde-N.json) di-commit & push otomatis
    ke GitHub tiap ronde, asalkan GITHUB_TOKEN (atau GH_TOKEN) ter-set.
 2. "Colab reset = ngulang lagi" — state training (adapter round-N +
-   dataset_accum.jsonl) di-backup tiap ronde ke Google Drive (Colab) atau
+   dataset_accum.jsonl + candidates_accum.jsonl) di-backup tiap ronde ke Google Drive (Colab) atau
    Hugging Face Hub; saat sesi baru, state dipulihkan otomatis sehingga
    training LANJUT dari ronde terakhir, bukan mengulang.
 
@@ -223,6 +223,7 @@ def backup_checkpoints(ckpt_dir, r, cfg, log=print):
                    "Bila Colab reset, training harus mengulang.")
         return False
     accum = os.path.join(ckpt_dir, "dataset_accum.jsonl")
+    cand = os.path.join(ckpt_dir, "candidates_accum.jsonl")
     rd = os.path.join(ckpt_dir, f"round-{r}")
     try:
         if backend == "drive":
@@ -230,6 +231,8 @@ def backup_checkpoints(ckpt_dir, r, cfg, log=print):
             os.makedirs(root, exist_ok=True)
             if os.path.exists(accum):
                 shutil.copy2(accum, os.path.join(root, "dataset_accum.jsonl"))
+            if os.path.exists(cand):
+                shutil.copy2(cand, os.path.join(root, "candidates_accum.jsonl"))
             if os.path.isdir(rd):
                 shutil.copytree(rd, os.path.join(root, f"round-{r}"),
                                 dirs_exist_ok=True)
@@ -243,6 +246,10 @@ def backup_checkpoints(ckpt_dir, r, cfg, log=print):
             if os.path.exists(accum):
                 api.upload_file(repo_id=repo, path_or_fileobj=accum,
                                 path_in_repo="dataset_accum.jsonl",
+                                repo_type="model", token=tok)
+            if os.path.exists(cand):
+                api.upload_file(repo_id=repo, path_or_fileobj=cand,
+                                path_in_repo="candidates_accum.jsonl",
                                 repo_type="model", token=tok)
             if os.path.isdir(rd):
                 api.upload_folder(repo_id=repo, folder_path=rd,
@@ -323,6 +330,12 @@ def restore_checkpoints(ckpt_dir, cfg, log=print):
                 os.makedirs(ckpt_dir, exist_ok=True)
                 shutil.copy2(src_accum, accum)
                 restored = True
+            src_cand = os.path.join(root, "candidates_accum.jsonl")
+            if os.path.exists(src_cand):
+                os.makedirs(ckpt_dir, exist_ok=True)
+                shutil.copy2(src_cand,
+                             os.path.join(ckpt_dir, "candidates_accum.jsonl"))
+                restored = True
             for name in sorted(os.listdir(root)):
                 if re.fullmatch(r"round-\d+", name) and os.path.isdir(os.path.join(root, name)):
                     os.makedirs(ckpt_dir, exist_ok=True)
@@ -351,10 +364,10 @@ def restore_checkpoints(ckpt_dir, cfg, log=print):
                 with open(latest_p) as f:
                     n = int(f.read().strip())
                 patterns = [f"round-{n}/**", "dataset_accum.jsonl",
-                            "jepa/predictor.pt"]
+                            "candidates_accum.jsonl", "jepa/predictor.pt"]
             except Exception:
                 patterns = ["round-*/**", "dataset_accum.jsonl",
-                            "jepa/predictor.pt"]
+                            "candidates_accum.jsonl", "jepa/predictor.pt"]
             snapshot_download(repo_id=repo, allow_patterns=patterns,
                               local_dir=ckpt_dir, token=tok)
             if os.path.exists(accum):

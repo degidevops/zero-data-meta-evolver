@@ -18,6 +18,7 @@
   "data": {
     "max_examples_total": 4096
   },
+  "log_candidates": true,
   "train": {
     "lr": 0.0002,
     "epochs": 2,

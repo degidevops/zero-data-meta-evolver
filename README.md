@@ -75,12 +75,16 @@ di-backup ke Hugging Face Hub tiap ronde.
 
 - **Log per ronde** (`runs/log.md` + `runs/ronde-N.json`) → auto commit + push ke
   GitHub tiap ronde (butuh `GITHUB_TOKEN`, scope *Contents: read/write* pada repo ini).
-- **Checkpoint** (`dataset_accum.jsonl` + `checkpoints/round-N/`) → auto backup tiap
+- **Checkpoint** (`dataset_accum.jsonl` + `candidates_accum.jsonl` + `checkpoints/round-N/`) → auto backup tiap
   ronde ke **Hugging Face Hub** (repo privat `degimaru/zdme-checkpoints` — sudah
   di-set di `configs/phase0.json`, backend `hf`, dibuat otomatis bila belum ada;
   butuh `HF_TOKEN` di Colab/Kaggle atau login `huggingface-cli` di mesin lokal).
   Google Drive tidak lagi dipakai (menghemat kuota Drive; backend `auto`/`drive`
   masih tersedia di `src/sync.py` bila diperlukan).
+- **Log kandidat** (`candidates_accum.jsonl`, flag `log_candidates` di config) → tiap
+  ronde menyimpan SEMUA solusi yang dihasilkan (lulus & gagal) + verdict verifier —
+  bahan latih prediktor lulus/gagal (rencana JEPA-T2). Solusi gagal TIDAK masuk
+  dataset RFT; file ini tumbuh ±0,4 MB/ronde dan ikut di-backup/restore.
 - **Colab/Kaggle reset atau sesi terputus?** Ulangi sel 1–5 (di Kaggle repo
   di-clone ulang karena `/kaggle/working` ter-wipe), jalankan ulang sel run yang
   sama — state dipulihkan dari HF Hub dan training **lanjut dari ronde terakhir**
@@ -134,7 +138,7 @@ Kaggle — data dipulihkan dari HF Hub, hanya cache embedding yang dibangun ulan
 | `src/model_io.py` | muat Qwen3 (auto bf16/fp16 — T4 jatuh ke fp16), chat template, generate batch |
 | `src/train_rft.py` | RFT: LoRA SFT dgn label masking — model hanya belajar dari solusi terverifikasi |
 | `src/evaluate.py` | evaluasi held-out beku: pass@1 (greedy) & pass@k (sampling) + breakdown per keluarga |
-| `src/run_round.py` | orkestrasi ronde: sample → generate → verifikasi → akumulasi dataset (balance cap) → train → eval → log + gerbang anti-collapse + gerbang keluarga mati |
+| `src/run_round.py` | orkestrasi ronde: sample → generate → verifikasi → akumulasi dataset (balance cap) → log kandidat opsional (`log_candidates`) → train → eval → log + gerbang anti-collapse + gerbang keluarga mati |
 | `src/sync.py` | sinkronisasi per ronde: push log ke GitHub + backup/restore checkpoint (Drive/HF Hub, repo dibuat otomatis) + deteksi auto-resume + backup/restore `predictor.pt` Fase 0.5 |
 | `src/jepa_head.py` | *Fase 0.5*: encoder beku (mean-pool L2-normal) + `Predictor` MLP ~1M param + loss cosine & VICReg |
 | `src/train_jepa.py` | *Fase 0.5*: cache embedding (fingerprint = data + model/adapter sha), split holdout stratified, latih predictor |
