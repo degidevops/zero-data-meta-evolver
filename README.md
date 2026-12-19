@@ -8,10 +8,14 @@ Base model: Qwen3-0.6B (muat di T4 16GB).
 
 ## Roadmap
 
-- **Fase 0 (MVP)** — loop self-play tanpa data:
+- **Fase 0 (MVP) — ✅ SELESAI** (ditutup 2026-12-19):
+  loop self-play tanpa data:
   proposer (tugas kode + unit test) → solver (Qwen3-0.6B, 4-8 sampel) →
   verifier (eksekusi sandbox, reward biner) → learner (RFT + LoRA) →
-  evaluasi held-out. Sukses = skor held-out naik antar ronde tanpa collapse.
+  evaluasi held-out. Sukses = skor held-out naik antar ronde tanpa collapse —
+  **tercapai**: run fresh 5 ronde (~2 jam di T4), eval pass@1 0.915 → 1.000 →
+  0.970 tanpa collapse; total 25 ronde terbukti di 4 batch.
+  Detail + bukti: `runs/fase0-hasil.md`.
 - **Fase 1** — proposer ikut berevolusi (reward learnability, pola Absolute Zero).
 - **Fase 2** — layer meta: evolusikan strategi belajar/cari itu sendiri.
   Jangkar anti-sirkular: kolam tugas held-out beku, benchmark eksternal hanya
