@@ -58,7 +58,7 @@ Semua 11 ID di §11 dokumen **valid** dan cocok dengan judul paper. Status angka
 | File | Isi | Peran |
 |---|---|---|
 | `checkpoints/dataset_accum.jsonl` | Winner saja: `{family, instance_id, prompt, solution, round}`. Lokal (stale 18 Des): 1.024 baris / 300 tugas unik. HF (run fresh r10): 1.567 baris | Pasangan view T1 + kelas positif T2 |
-| `checkpoints/candidates_accum.jsonl` | SEMUA kandidat + verdict (sejak `e7bcfa9`): `{round, family, instance_id, prompt, code, passed, n_passed, total, error}`. Smoke: 400 baris (235/165). Run riil: ±240 baris/ronde (30 tugas × 8 sampel) | Bahan latih & evaluasi T2 (satu-satunya sumber kelas negatif) |
+| `checkpoints/candidates_accum.jsonl` | SEMUA kandidat + verdict (sejak `e7bcfa9`): `{round, family, instance_id, prompt, code, passed, n_passed, total, error}`. Smoke: 400 baris (235 lulus/165 gagal). Run riil ronde 11 (commit 61f4eb3, 2026-12-19): 240 baris / 60 tugas — **terukur 238 lulus / 2 gagal (0,8% negatif, keduanya keluarga `is_prime`)** | Bahan latih & evaluasi T2 (satu-satunya sumber kelas negatif) |
 | `runs/ronde-N.json` | Metadata per ronde (pass rate sampling, loss, eval) | Konteks; `sampling.candidates_logged` |
 
 ### 3.2 Pasangan view T1 (dua pandangan atas pengetahuan yang sama)
@@ -72,7 +72,7 @@ Definisi view (keputusan desain, lihat pertanyaan terbuka Q1):
 
 ### 3.3 Data T2 & strategi keseimbangan kelas
 
-**Pelajaran smoke:** yield negatif bergantung zona belajar model. Model dasar (smoke): 165 negatif / 400 kandidat. Model jenuh (run fresh r10, pass ~95–100%): ±5–15 negatif / 240 kandidat. Konsekuensi:
+**Pelajaran smoke + bukti run riil:** yield negatif bergantung zona belajar model. Model dasar (smoke): 165 negatif / 400 kandidat (41%). Model jenuh — **terukur di ronde 11 run riil: 2/240 negatif (0,8%), terkonsentrasi di 1 keluarga**. Konsekuensi: akumulasi run lanjutan dari model jenuh tidak akan pernah mencapai gate 30% negatif di §3.3 —
 - **Run fresh** (ronde 1→5) akan memanen negatif paling kaya (zona belajar). Ini gratis — logging sudah aktif.
 - **Bootstrap harvest (opsional, murah):** run sampling+verifikasi tanpa RFT (skip training) dengan model aktif saat ini di tugas segar/sulit → ±1.000 kandidat dalam 1–2 jam GPU T4, tanpa risiko. Dipakai jika data run fresh belum cukup saat T2 dilatih.
 - **Hard-task mining (Fase 1):** keluarga/tugas dengan pass rate rendah (data learnability sudah ada di `runs/learnability-fase0.md`) → sampling diprioritaskan ke sana saat Fase 1.
@@ -247,7 +247,7 @@ Urutan disarankan: T1 & T2 dulu (spek ini) → Fase 1 mengadopsi komponen yang L
 
 - **Q1 (view T1):** mulai dengan view primer (spec→solusi) saja, atau sekalian mode kedua (pasangan solusi-se-tugas, 1.236 pasangan tersedia)? Rekomendasi: primer dulu, sekunder sebagai ablation T4.
 - **Q2 (panjang ablation):** 5 ronde (hemat, sinyal zona belajar) atau 10 ronde (setara history)? Rekomendasi: 5 dulu.
-- **Q3 (harvest bootstrap):** jalankan sekarang (butuh run sampling-only di Colab, ±1–2 jam) atau tunggu akumulasi run fresh berikutnya?
+- **Q3 (harvest bootstrap):** jalankan sekarang (butuh run sampling-only di Colab, ±1–2 jam) atau tunggu akumulasi run fresh berikutnya? *(Data ronde 11 memperjelas: yield model jenuh hanya 0,8% — akumulasi run lanjutan bukan sumber negatif yang realistis; pilihan riil = ronde awal run fresh (±41% negatif di model dasar) atau harvest di tugas segar/sulit.)*
 - **Q4 (target encoder):** stop-grad (default, aman T4) sebagai primer; EMA tetap opsi ablation — OK?
 - **Q5 (gate T2):** angka §5.5 (AUC 0.85 / ECE 0.05 / hemat 30%) disetujui atau adjust?
 - **Q6:** integrate dengan Fase 1 setelah T1/T2, atau biarkan T1/T2 berdiri dulu?
