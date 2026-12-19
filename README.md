@@ -5,6 +5,7 @@ agnostik domain (verifier = eksekusi kode), compute gratis (Colab/Kaggle T4).
 Base model: Qwen3-0.6B (muat di T4 16GB).
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/degidevops/zero-data-meta-evolver/blob/main/notebooks/phase0.ipynb)
+[![Run on Kaggle](https://img.shields.io/badge/Kaggle-20BEFF?style=for-the-badge&logo=kaggle&logoColor=white)](https://www.kaggle.com/code/degimaru/zero-data-meta-evolver-fase-0)
 
 ## Roadmap
 
@@ -27,6 +28,7 @@ Recursa (arXiv:2611.04035), Waiting for Gödel (arXiv:2612.06167).
 src/          kode pipeline Fase 0 (proposer, solver, verifier, learner, eval)
 configs/      konfigurasi run (model, hyperparameter, definisi task pool)
 notebooks/    notebook Fase 0 — SATU file untuk Colab & Kaggle (phase0.ipynb)
+              + kernel-metadata.json untuk push badge Kaggle (kaggle kernels push)
 runs/         LOG per ronde (JSON/teks) — DI-COMMIT ke git
 checkpoints/  bobot model — TIDAK masuk git (lihat .gitignore)
 ```
@@ -43,12 +45,38 @@ internet untuk Kaggle; Colab membaca badge-nya langsung dari GitHub).
 3. Set secret `GITHUB_TOKEN` + `HF_TOKEN` di panel 🔑 (Secrets) sidebar kiri
 
 **Kaggle:**
-1. `New Notebook` → `Upload` → pilih `notebooks/phase0.ipynb` dari repo
-   (Kaggle tidak bisa membuka notebook langsung dari URL GitHub)
-2. Metadata sudah menyetel **Accelerator: GPU T4** + **Internet: ON** — pastikan
-   keduanya aktif di panel kanan (`Session options`)
-3. `Add-ons` → `Secrets`: tambah `GITHUB_TOKEN` + `HF_TOKEN` (nama persis),
-   **centang attach ke notebook**
+- Kalau *setup sekali jalan* di bawah sudah pernah dilakukan → cukup klik badge
+  **Kaggle** di atas (kernel sudah ada di Kaggle dengan T4 + internet ter-set),
+  lalu `Add-ons` → `Secrets`: tambah `GITHUB_TOKEN` + `HF_TOKEN` (nama persis),
+  **centang attach ke notebook**.
+- Belum? `New Notebook` → `Upload` → pilih `notebooks/phase0.ipynb` dari repo
+  (Kaggle tidak bisa membuka notebook langsung dari URL GitHub). Metadata sudah
+  menyetel **Accelerator: GPU T4** + **Internet: ON** — pastikan keduanya aktif
+  di `Session options` (panel kanan).
+
+### Setup sekali jalan: badge Kaggle (opsional)
+
+Kaggle tidak punya mekanisme "buka notebook dari GitHub" seperti Colab, tapi
+notebook-nya bisa di-push **sekali** ke Kaggle sehingga punya link permanen —
+badge **Kaggle** di atas README lalu bisa diklik satu langkah seperti badge
+Colab. Dari mesin mana pun yang ada `git` + Python:
+
+1. kaggle.com → **Account** → *Create New API Token* → obtain `kaggle.json`;
+   taruh di `~/.kaggle/kaggle.json` (Linux/macOS) atau
+   `%USERPROFILE%\.kaggle\kaggle.json` (Windows)
+2. `pip install kaggle`
+3. Kalau username Kaggle-mu bukan `degimaru`, edit field `id` di
+   `notebooks/kernel-metadata.json` (slug harus sama dengan title yang
+   di-lowercase + tanda hubung; `machine_shape` sudah `NvidiaTeslaT4`,
+   GPU + internet aktif)
+4. `kaggle kernels push -p notebooks` — push pertama sekaligus menjalankan
+   kernel (tambahkan `--no-run` kalau hanya ingin menyimpan versi)
+
+Kernel akan tinggal di
+https://www.kaggle.com/code/degimaru/zero-data-meta-evolver-fase-0 —
+notebook-nya me-clone `src/` segar dari GitHub setiap run, jadi update kode
+selalu ikut; hanya perubahan *notebook*-nya sendiri yang perlu push ulang
+(ulangi langkah 4).
 
 **Kedua platform:** jalankan sel dari atas: cek GPU → clone repo → install →
 **setup sinkronisasi** (token dibaca otomatis: env → Kaggle/Colab Secrets →
