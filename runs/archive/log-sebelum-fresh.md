@@ -9,8 +9,6 @@
 > ronde 6–10-nya diarsipkan sebagai `ronde-6..10.json` di folder ini;
 > ronde 1–5 run ini sudah tertimpa run berikutnya, masih ada di riwayat git).
 
-# Log Ronde Training — Zero-Data Meta-Evolver (Fase 0)
-
 | Ronde | Waktu (UTC) | Git | Tugas | Pass Rate Sampel | Data Akum | Train Loss | Eval pass@1 | Status |
 |---|---|---|---|---|---|---|---|---|
 | 1 | 2026-12-18 10:49 | 14221a7 | 30 | 0.72 (36 unik) | 193 | 0.1257 | 0.967 | ok |
