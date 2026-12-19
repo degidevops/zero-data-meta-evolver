@@ -77,8 +77,11 @@ def _current_branch():
 # 1. Push log ke GitHub (per ronde)
 # ---------------------------------------------------------------------------
 
-def git_sync_logs(d, cfg, log=print):
-    """Commit runs/ lalu push ke GitHub. Best-effort; return True bila push ok."""
+def git_sync_logs(d, cfg, log=print, msg=None):
+    """Commit runs/ lalu push ke GitHub. Best-effort; return True bila push ok.
+
+    msg: pesan commit kustom (dipakai run_jepa); None -> pesan default ronde.
+    """
     sc = _sync_cfg(cfg)
     if not sc.get("git_push", True):
         return False
@@ -100,9 +103,10 @@ def git_sync_logs(d, cfg, log=print):
         _git("add", "--", runs_dir)
         staged = _git("diff", "--cached", "--quiet").returncode != 0
         if staged:
-            p1 = (d.get("eval") or {}).get("pass@1")
-            msg = (f"run: ronde {d.get('round')} auto-sync — "
-                   f"pass@1 {p1 if p1 is not None else '-'} ({d.get('status', '?')})")
+            if msg is None:
+                p1 = (d.get("eval") or {}).get("pass@1")
+                msg = (f"run: ronde {d.get('round')} auto-sync — "
+                       f"pass@1 {p1 if p1 is not None else '-'} ({d.get('status', '?')})")
             _git("commit", "-m", msg)
 
         # Sinkronkan dulu (ronde sebelumnya / commit manual lain), baru push.
@@ -253,6 +257,39 @@ def backup_checkpoints(ckpt_dir, r, cfg, log=print):
         return False
 
 
+def backup_jepa(ckpt_dir, cfg, log=print):
+    """Backup predictor laten Fase 0.5 (checkpoints/jepa/predictor.pt, ~1 MB)
+    ke backend terpilih. Best-effort — kegagalan tidak membatalkan hasil run."""
+    jp = os.path.join(ckpt_dir, "jepa", "predictor.pt")
+    if not os.path.exists(jp):
+        return False
+    backend = _backend(cfg, log)
+    if backend is None:
+        _warn_once("no-backend", log,
+                   "⚠️ backup predictor jepa dilewati: tidak ada backend "
+                   "(set HF_TOKEN + sync.hf_repo, atau backend 'drive').")
+        return False
+    try:
+        if backend == "drive":
+            root = _drive_root(cfg)
+            dst_dir = os.path.join(root, "jepa")
+            os.makedirs(dst_dir, exist_ok=True)
+            shutil.copy2(jp, os.path.join(dst_dir, "predictor.pt"))
+        else:  # hf
+            api, tok = _hf_api()
+            repo = _hf_repo(cfg)
+            if not _ensure_hf_repo(api, repo, tok, log):
+                return False
+            api.upload_file(repo_id=repo, path_or_fileobj=jp,
+                            path_in_repo="jepa/predictor.pt",
+                            repo_type="model", token=tok)
+        log(f"💾 backup predictor jepa OK ({backend})")
+        return True
+    except Exception as e:
+        log(f"⚠️ backup predictor jepa gagal (tidak mengganggu hasil): {e}")
+        return False
+
+
 # ---------------------------------------------------------------------------
 # 4. Checkpoint: restore di sesi baru
 # ---------------------------------------------------------------------------
@@ -292,6 +329,12 @@ def restore_checkpoints(ckpt_dir, cfg, log=print):
                     shutil.copytree(os.path.join(root, name),
                                     os.path.join(ckpt_dir, name), dirs_exist_ok=True)
                     restored = True
+            src_jp = os.path.join(root, "jepa", "predictor.pt")
+            if os.path.exists(src_jp):
+                dst_jp = os.path.join(ckpt_dir, "jepa", "predictor.pt")
+                os.makedirs(os.path.dirname(dst_jp), exist_ok=True)
+                shutil.copy2(src_jp, dst_jp)
+                restored = True
             if restored:
                 log(f"♻️ checkpoint dipulihkan dari Google Drive ({root})")
             else:
@@ -307,9 +350,11 @@ def restore_checkpoints(ckpt_dir, cfg, log=print):
                                            repo_type="model", token=tok)
                 with open(latest_p) as f:
                     n = int(f.read().strip())
-                patterns = [f"round-{n}/**", "dataset_accum.jsonl"]
+                patterns = [f"round-{n}/**", "dataset_accum.jsonl",
+                            "jepa/predictor.pt"]
             except Exception:
-                patterns = ["round-*/**", "dataset_accum.jsonl"]
+                patterns = ["round-*/**", "dataset_accum.jsonl",
+                            "jepa/predictor.pt"]
             snapshot_download(repo_id=repo, allow_patterns=patterns,
                               local_dir=ckpt_dir, token=tok)
             if os.path.exists(accum):

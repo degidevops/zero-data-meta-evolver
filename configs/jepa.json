@@ -1,0 +1,59 @@
+{
+  "model": "Qwen/Qwen3-0.6B",
+  "dtype": "auto",
+  "seed": 42,
+
+  "data": {
+    "accum_path": "checkpoints/dataset_accum.jsonl",
+    "output_dir": "checkpoints",
+    "runs_dir": "runs"
+  },
+
+  "jepa": {
+    "hidden_dim": 512,
+    "predictor_layers": 2,
+    "dropout": 0.1,
+    "vicreg_gamma": null,
+    "vicreg_zeta": 1.0,
+    "lambda_vicreg": 0.1,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "epochs": 30,
+    "batch_size": 64,
+    "holdout_frac": 0.2,
+    "emb_cache_dir": "checkpoints/jepa_cache",
+    "embed_batch_size": 8,
+    "max_len": 1024
+  },
+
+  "eval": {
+    "use_adapter": "auto",
+    "n_samples": 8,
+    "temperature": 0.9,
+    "top_p": 0.95,
+    "gen_batch_size": 8,
+    "max_new_tokens": 384,
+    "pool_per_family": 10,
+    "pool_seed": 777,
+    "pool_name": "eval-frozen",
+    "max_tasks": null,
+    "probe": true,
+    "embed_batch_size": 16
+  },
+
+  "verifier": {
+    "timeout_sec": 10,
+    "mem_limit_mb": 1024
+  },
+
+  "gates": {
+    "sample_auc_min": 0.7,
+    "rerank_beats_random": true
+  },
+
+  "sync": {
+    "git_push": true,
+    "checkpoint_backend": "hf",
+    "hf_repo": "degimaru/zdme-checkpoints"
+  }
+}

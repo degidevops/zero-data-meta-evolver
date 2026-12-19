@@ -22,3 +22,6 @@ __pycache__/
 *.tmp
 checkpoints/*
 !checkpoints/.gitkeep
+
+# artefak runtime swarm (log worker, ledger) — bukan state proyek
+.pi/swarm/

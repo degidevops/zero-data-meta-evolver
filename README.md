@@ -16,7 +16,14 @@ Base model: Qwen3-0.6B (muat di T4 16GB).
   **tercapai**: run fresh 5 ronde (~2 jam di T4), eval pass@1 0.915 → 1.000 →
   0.970 tanpa collapse; total 25 ronde terbukti di 4 batch.
   Detail + bukti: `runs/fase0-hasil.md`.
+- **Fase 0.5 — "Naluri" (JEPA-flavored latent predictor)** — dibangun di atas
+  data Fase 0: predictor laten kecil (~1M param) yang memprediksi *embedding*
+  solusi dari *spec* tugas (loss cosine + VICReg; encoder = Qwen3-0.6B + adapter
+  ronde terakhir, beku). Evaluasi di kolam eval beku: sample AUC (gerbang ≥ 0.70)
+  + rerank hit@1/@2 vs baseline acak. Jalankan via `notebooks/phase0_5.ipynb`
+  (dual-platform, pola sama dengan Fase 0).
 - **Fase 1** — proposer ikut berevolusi (reward learnability, pola Absolute Zero).
+  Predictor Fase 0.5 = komponen "naluri" untuk meta-planner.
 - **Fase 2** — layer meta: evolusikan strategi belajar/cari itu sendiri.
   Jangkar anti-sirkular: kolam tugas held-out beku, benchmark eksternal hanya
   untuk pengukuran, uji lintas-environment (pola DiscoRL).
@@ -28,11 +35,12 @@ Recursa (arXiv:2611.04035), Waiting for Gödel (arXiv:2612.06167).
 ## Struktur repo
 
 ```
-src/          kode pipeline Fase 0 (proposer, solver, verifier, learner, eval)
-configs/      konfigurasi run (model, hyperparameter, definisi task pool)
-notebooks/    notebook Fase 0 — SATU file untuk Colab & Kaggle (phase0.ipynb)
-runs/         LOG per ronde (JSON/teks) — DI-COMMIT ke git
-checkpoints/  bobot model — TIDAK masuk git (lihat .gitignore)
+src/          kode pipeline (Fase 0: proposer, solver, verifier, learner, eval;
+              Fase 0.5: jepa_head, train_jepa, jepa_eval, run_jepa, jepa_metrics)
+configs/      konfigurasi run (phase0.json, jepa.json — model, hyperparameter, task pool)
+notebooks/    notebook dual-platform Colab & Kaggle (phase0.ipynb, phase0_5.ipynb)
+runs/         LOG per ronde (JSON/teks) + hasil jepa-*.json — DI-COMMIT ke git
+checkpoints/  bobot model + cache embedding + predictor.pt — TIDAK masuk git
 ```
 
 ## Cara menjalankan (Fase 0 — Colab atau Kaggle)
@@ -90,6 +98,31 @@ python -m src.run_round --config configs/phase0.json          # 5 ronde
 python -m src.run_round --rounds 5 --start-round 3            # resume
 ```
 
+## Cara menjalankan (Fase 0.5 — "Naluri" / JEPA)
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/degidevops/zero-data-meta-evolver/blob/main/notebooks/phase0_5.ipynb)
+
+Satu notebook yang sama (`notebooks/phase0_5.ipynb`, dual-platform Colab/Kaggle —
+cara buka & setup secret persis seperti Fase 0 di atas). **Prasyarat: punya data
+Fase 0** — `checkpoints/dataset_accum.jsonl` lokal, atau dipulihkan otomatis dari
+HF Hub (butuh `HF_TOKEN`; adapter + predictor juga ikut dipulihkan).
+
+Alur: embed spec+solusi terverifikasi (di-cache; cache otomatis invalid saat
+adapter berubah — `model_tag` = model + sha adapter) → latih predictor laten
+(30 epoch, menit di T4) → evaluasi kolam eval beku 20×10×8 sampel → verdict
+(gerbang: sample AUC ≥ 0.70 dan rerank hit@1 > acak) → push `runs/jepa-*.json`
+ke GitHub + backup `predictor.pt` (~1 MB) ke HF Hub.
+
+```bash
+python -m src.run_jepa --config configs/jepa.json --smoke    # cek pipeline (~5–10 menit)
+python -m src.run_jepa --config configs/jepa.json            # run penuh (~30–60 menit T4)
+python -m src.run_jepa --config configs/jepa.json --skip-train  # evaluasi ulang predictor lama
+```
+
+Resource: jauh lebih ringan dari ronde RFT penuh (predictor ~1M param; tahap termahal
+generasi+verifikasi 1.600 sampel). Colab tidak mampu? Jalankan notebook yang sama di
+Kaggle — data dipulihkan dari HF Hub, hanya cache embedding yang dibangun ulang.
+
 ### Modul pipeline
 
 | File | Peran |
@@ -100,7 +133,12 @@ python -m src.run_round --rounds 5 --start-round 3            # resume
 | `src/train_rft.py` | RFT: LoRA SFT dgn label masking — model hanya belajar dari solusi terverifikasi |
 | `src/evaluate.py` | evaluasi held-out beku: pass@1 (greedy) & pass@k (sampling) + breakdown per keluarga |
 | `src/run_round.py` | orkestrasi ronde: sample → generate → verifikasi → akumulasi dataset (balance cap) → train → eval → log + gerbang anti-collapse + gerbang keluarga mati |
-| `src/sync.py` | sinkronisasi per ronde: push log ke GitHub + backup/restore checkpoint (Drive/HF Hub, repo dibuat otomatis) + deteksi auto-resume |
+| `src/sync.py` | sinkronisasi per ronde: push log ke GitHub + backup/restore checkpoint (Drive/HF Hub, repo dibuat otomatis) + deteksi auto-resume + backup/restore `predictor.pt` Fase 0.5 |
+| `src/jepa_head.py` | *Fase 0.5*: encoder beku (mean-pool L2-normal) + `Predictor` MLP ~1M param + loss cosine & VICReg |
+| `src/train_jepa.py` | *Fase 0.5*: cache embedding (fingerprint = data + model/adapter sha), split holdout stratified, latih predictor |
+| `src/jepa_eval.py` | *Fase 0.5*: generasi+verifikasi kolam eval beku → sample AUC, rerank hit@k vs acak, task AUC, probe keluarga LOFO |
+| `src/jepa_metrics.py` | *Fase 0.5*: metrik murni-Python (AUC rank, hit@k, hipergeometrik, Spearman) — bisa diuji tanpa torch |
+| `src/run_jepa.py` | *Fase 0.5*: CLI orkestrasi latih+eval + verdict gerbang + sync |
 
 Safeguard anti-collapse Fase 0: hanya solusi terverifikasi eksekusi (bukan penilaian
 diri model), cap + balance dataset per keluarga, kolam eval beku tak pernah dipakai
