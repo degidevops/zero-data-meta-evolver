@@ -77,12 +77,19 @@ python -m src.run_round --rounds 5 --start-round 3            # resume
 | `src/model_io.py` | muat Qwen3 (auto bf16/fp16 — T4 jatuh ke fp16), chat template, generate batch |
 | `src/train_rft.py` | RFT: LoRA SFT dgn label masking — model hanya belajar dari solusi terverifikasi |
 | `src/evaluate.py` | evaluasi held-out beku: pass@1 (greedy) & pass@k (sampling) + breakdown per keluarga |
-| `src/run_round.py` | orkestrasi ronde: sample → generate → verifikasi → akumulasi dataset (balance cap) → train → eval → log + gerbang anti-collapse |
+| `src/run_round.py` | orkestrasi ronde: sample → generate → verifikasi → akumulasi dataset (balance cap) → train → eval → log + gerbang anti-collapse + gerbang keluarga mati |
 | `src/sync.py` | sinkronisasi per ronde: push log ke GitHub + backup/restore checkpoint (Drive/HF Hub, repo dibuat otomatis) + deteksi auto-resume |
 
 Safeguard anti-collapse Fase 0: hanya solusi terverifikasi eksekusi (bukan penilaian
 diri model), cap + balance dataset per keluarga, kolam eval beku tak pernah dipakai
 train, dan gerbang collapse menghentikan loop bila pass@1 turun >20%.
+
+Gerbang keluarga mati (`dead_family_gate` di config): keluarga tugas dengan pass rate
+0 di semua riwayat ronde tidak di-sample lagi (menghemat generasi sia-sia), dengan
+slot retest penuh tiap `retest_every` ronde supaya tetap ada kesempatan bangkit
+(setelah prompt/deskripsi keluarga diperbaiki, riwayat lama otomatis tidak berlaku —
+dideteksi lewat `families_sig`). Kolam eval tidak terpengaruh: keluarga mati tetap
+dievaluasi.
 
 ## Strategi git: log & revert
 

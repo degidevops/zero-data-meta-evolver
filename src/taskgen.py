@@ -9,6 +9,7 @@ Model hanya belajar dari solusinya sendiri yang terverifikasi benar.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import random
 from dataclasses import dataclass
@@ -444,7 +445,11 @@ FAMILIES = [
                         "alphabet, wrapping around (z -> a), preserving case. "
                         "Non-letter characters stay unchanged. k may exceed 26."),
         "signature": "def caesar_cipher(s, k):",
-        "example_args": [("abc", 1)],  # -> 'bcd'
+        "example_args": [
+            ("abc", 1),      # -> 'bcd'      (shift sederhana)
+            ("Zig Zag!", 3), # -> 'Clj Cdj!' (huruf besar/kecil + non-huruf)
+            ("abcXYZ", 30),  # -> 'efgBCD'   (wrap-around, k > 26)
+        ],
         "gen_inputs": _gen_caesar_cipher,
     },
     {
@@ -458,6 +463,18 @@ FAMILIES = [
 ]
 
 FAMILY_NAMES = [f["name"] for f in FAMILIES]
+
+
+def families_signature():
+    """Hash singkat definisi keluarga (deskripsi + contoh yang tampil di prompt).
+
+    Dipakai gerbang keluarga mati di run_round.py untuk mengabaikan riwayat
+    ronde yang dibuat dengan prompt lama: kalau deskripsi/contoh berubah,
+    riwayat tidak berlaku lagi dan gerbang mulai dari nol.
+    """
+    payload = json.dumps([[f["name"], f["description"], f.get("example_args")]
+                          for f in FAMILIES], sort_keys=True, default=str)
+    return hashlib.sha1(payload.encode()).hexdigest()[:12]
 
 PROMPT_TEMPLATE = """Write a Python function that solves the following task.
 

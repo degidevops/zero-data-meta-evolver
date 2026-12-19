@@ -1,7 +1,8 @@
 """Orkestrasi satu ronde Fase 0: sample -> verifikasi -> akumulasi -> RFT -> eval -> log.
 
 Alur per ronde r:
-  1. Sample tugas kolam latihan (seed = tasks_base + r, seimbang antar keluarga)
+  1. Sample tugas kolam latihan (seed = tasks_base + r, seimbang antar keluarga;
+     keluarga mati bisa di-skip — lihat gerbang dead_family_gate)
   2. Generate n_samples solusi/tugas dengan model saat ini (base + adapter r-1)
   3. Verifikasi semua solusi (sandbox + hidden tests) -> reward biner
   4. Akumulasi solusi unik yang lulus ke dataset (di-cap & seimbang per keluarga)
@@ -108,6 +109,44 @@ def balance_cap(examples, cap, seed=0):
     return out
 
 
+def families_dead(runs_dir, current_round, cfg):
+    """Gerbang keluarga mati: kembalikan himpunan keluarga tugas yang terbukti
+    0 pass di SEMUA riwayat ronde (batch dengan family signature sama).
+
+    Aktif hanya bila cfg["dead_family_gate"] ada dan riwayat >= min_rounds
+    file ronde yang cocok signature-nya. File tanpa field 'families_sig'
+    (riwayat lama) diabaikan. Keluarga yang pernah >= 1 pass tidak pernah
+    dianggap mati (pernah terverifikasi -> bahan dataset yang hidup).
+    """
+    gate = cfg.get("dead_family_gate") or {}
+    if not gate or cfg.get("_smoke"):
+        return set()
+    min_rounds = gate.get("min_rounds", 3)
+    sig = taskgen.families_signature()
+    by_fam, n_hist = {}, 0
+    if os.path.isdir(runs_dir):
+        for fname in sorted(os.listdir(runs_dir)):
+            if not (fname.startswith("ronde-") and fname.endswith(".json")):
+                continue
+            try:
+                with open(os.path.join(runs_dir, fname)) as f:
+                    d = json.load(f)
+            except Exception:
+                continue
+            if d.get("smoke") or d.get("families_sig") != sig:
+                continue
+            if d.get("round", 0) >= current_round:
+                continue
+            n_hist += 1
+            for pt in (d.get("sampling") or {}).get("per_task", []):
+                st = by_fam.setdefault(pt["family"], [0, 0])
+                st[0] += pt.get("n_passed", 0)
+                st[1] += pt.get("n_samples", 0)
+    if n_hist < min_rounds:
+        return set()
+    return {f for f, (p, n) in by_fam.items() if n > 0 and p == 0}
+
+
 def append_log_md(runs_dir, d):
     path = os.path.join(runs_dir, "log.md")
     header = ("# Log Ronde Training — Zero-Data Meta-Evolver (Fase 0)\n\n"
@@ -115,8 +154,12 @@ def append_log_md(runs_dir, d):
               "Data Akum | Train Loss | Eval pass@1 | Status |\n"
               "|---|---|---|---|---|---|---|---|---|\n")
     tr = d.get("train") or {}
+    sk = d.get("sampling", {}).get("skipped_families") or []
+    n_tasks_col = str(d["sampling"]["n_tasks"])
+    if sk:
+        n_tasks_col += f" (skip: {', '.join(sk)})"
     row = (f"| {d['round']} | {d['timestamp'][:16].replace('T', ' ')} | {d['git']} "
-           f"| {d['sampling']['n_tasks']} "
+           f"| {n_tasks_col} "
            f"| {d['sampling']['pass_rate']:.2f} ({d['sampling']['unique_verified']} unik) "
            f"| {d['accum_size']} | {tr.get('train_loss', '-')} "
            f"| {d['eval']['pass@1']:.3f} | {d['status']} |\n")
@@ -145,7 +188,22 @@ def run_round(r, cfg, log=print):
     per_fam = max(1, cfg["tasks_per_round"] // len(taskgen.FAMILIES))
     tasks = taskgen.make_pool(per_fam, cfg["seeds"]["tasks_base"] + r,
                               f"train-r{r}")
-    logf(f"{len(tasks)} tugas disample ({len(taskgen.FAMILIES)} keluarga x {per_fam})")
+    # Gerbang keluarga mati (opsional): skip keluarga yang terbukti 0 pass di
+    # semua riwayat ronde — hemat generasi sia-sia; tiap retest_every ronde
+    # semua keluarga disample lagi (kesempatan bangkit setelah prompt diperbaiki).
+    skipped = []
+    if cfg.get("dead_family_gate") and not cfg.get("_smoke"):
+        dead = families_dead(runs, r, cfg)
+        retest_every = cfg["dead_family_gate"].get("retest_every", 5)
+        if dead and r % retest_every:
+            skipped = sorted(dead)
+            tasks = [t for t in tasks if t.family not in dead]
+            logf(f"gerbang keluarga mati: skip {skipped} "
+                 f"(retest penuh tiap ronde kelipatan {retest_every})")
+        elif dead:
+            logf(f"ronde retest: keluarga mati {sorted(dead)} disample lagi")
+    n_fams = len({t.family for t in tasks})
+    logf(f"{len(tasks)} tugas disample ({n_fams} keluarga x {per_fam})")
 
     # --- 2. Sampling model = base + adapter ronde sebelumnya ---------------
     model, tok = model_io.load_base(cfg["model"], cfg.get("dtype", "auto"))
@@ -238,10 +296,12 @@ def run_round(r, cfg, log=print):
         "git": git_hash(),
         "smoke": bool(cfg.get("_smoke")),
         "config": cfg,
+        "families_sig": taskgen.families_signature(),
         "sampling": {
             "n_tasks": len(tasks), "n_solutions": n_sols,
             "pass_rate": round(pass_rate, 4), "tasks_solved": tasks_solved,
             "unique_verified": len(verified), "per_task": per_task,
+            "skipped_families": skipped,
         },
         "accum_size": len(accum),
         "train": train_stats,
@@ -289,7 +349,7 @@ def main():
         # smoke test TIDAK boleh menyentuh runs/ & checkpoints/ riil (dan tidak sync)
         cfg["runs_dir"] = "runs_smoke"
         cfg["output_dir"] = "checkpoints_smoke"
-        cfg["tasks_per_round"] = 30          # 2 per keluarga
+        cfg["tasks_per_round"] = 40          # 2 per keluarga (20 keluarga)
         cfg["samples_per_task"] = 2
         cfg["max_new_tokens"] = 256
         cfg["eval_pool_per_family"] = 2      # 30 tugas eval

@@ -9,7 +9,7 @@
   "gen_temperature": 0.9,
   "gen_top_p": 0.95,
   "gen_batch_size": 8,
-  "eval_pool_per_family": 6,
+  "eval_pool_per_family": 10,
   "eval_pass_k": 4,
   "verifier": {
     "timeout_sec": 10,
@@ -33,6 +33,10 @@
     "eval": 777
   },
   "collapse_gate": 0.8,
+  "dead_family_gate": {
+    "min_rounds": 3,
+    "retest_every": 5
+  },
   "output_dir": "checkpoints",
   "runs_dir": "runs",
   "sync": {
