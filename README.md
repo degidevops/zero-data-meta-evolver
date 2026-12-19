@@ -4,7 +4,7 @@ Proyek: model yang berevolusi sendiri di **level meta** — tanpa data eksternal
 agnostik domain (verifier = eksekusi kode), compute gratis (Colab/Kaggle T4).
 Base model: Qwen3-0.6B (muat di T4 16GB).
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/degidevops/zero-data-meta-evolver/blob/main/notebooks/phase0_colab.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/degidevops/zero-data-meta-evolver/blob/main/notebooks/phase0.ipynb)
 
 ## Roadmap
 
@@ -26,36 +26,54 @@ Recursa (arXiv:2611.04035), Waiting for Gödel (arXiv:2612.06167).
 ```
 src/          kode pipeline Fase 0 (proposer, solver, verifier, learner, eval)
 configs/      konfigurasi run (model, hyperparameter, definisi task pool)
-notebooks/    notebook Colab/Kaggle
+notebooks/    notebook Fase 0 — SATU file untuk Colab & Kaggle (phase0.ipynb)
 runs/         LOG per ronde (JSON/teks) — DI-COMMIT ke git
 checkpoints/  bobot model — TIDAK masuk git (lihat .gitignore)
 ```
 
-## Cara menjalankan (Fase 0 di Colab)
+## Cara menjalankan (Fase 0 — Colab atau Kaggle)
 
+Satu file notebook yang sama: `notebooks/phase0.ipynb` (metadata-nya menyetel T4 +
+internet untuk Kaggle; Colab membaca badge-nya langsung dari GitHub).
+
+**Colab:**
 1. Klik badge **Open In Colab** di atas (atau buka langsung:
-   https://colab.research.google.com/github/degidevops/zero-data-meta-evolver/blob/main/notebooks/phase0_colab.ipynb)
-   — notebook dimuat langsung dari GitHub, tidak perlu upload manual
+   https://colab.research.google.com/github/degidevops/zero-data-meta-evolver/blob/main/notebooks/phase0.ipynb)
 2. **Runtime → Change runtime type → Accelerator: T4 GPU**
-3. Jalankan sel dari atas: cek GPU → clone repo → install → **setup sinkronisasi**
-   (GITHUB_TOKEN opsional + mount Google Drive) → **smoke test** (~5 menit,
-   verifikasi seluruh pipeline dgn angka kecil) → run riil 5 ronde (~50–90 menit)
-4. Selesai — **tidak perlu kirim apa-apa**: log (`runs/`) ter-push otomatis ke
-   GitHub tiap ronde, checkpoint di-backup ke Hugging Face Hub tiap ronde.
+3. Set secret `GITHUB_TOKEN` + `HF_TOKEN` di panel 🔑 (Secrets) sidebar kiri
 
-### Sinkronisasi otomatis & ketahanan terhadap reset Colab
+**Kaggle:**
+1. `New Notebook` → `Upload` → pilih `notebooks/phase0.ipynb` dari repo
+   (Kaggle tidak bisa membuka notebook langsung dari URL GitHub)
+2. Metadata sudah menyetel **Accelerator: GPU T4** + **Internet: ON** — pastikan
+   keduanya aktif di panel kanan (`Session options`)
+3. `Add-ons` → `Secrets`: tambah `GITHUB_TOKEN` + `HF_TOKEN` (nama persis),
+   **centang attach ke notebook**
+
+**Kedua platform:** jalankan sel dari atas: cek GPU → clone repo → install →
+**setup sinkronisasi** (token dibaca otomatis: env → Kaggle/Colab Secrets →
+input manual) → **smoke test** (~5 menit, verifikasi seluruh pipeline dgn angka
+kecil) → run riil 5 ronde (~60–120 menit). Selesai — **tidak perlu kirim
+apa-apa**: log (`runs/`) ter-push otomatis ke GitHub tiap ronde, checkpoint
+di-backup ke Hugging Face Hub tiap ronde.
+
+### Sinkronisasi otomatis & ketahanan terhadap reset sesi
 
 - **Log per ronde** (`runs/log.md` + `runs/ronde-N.json`) → auto commit + push ke
   GitHub tiap ronde (butuh `GITHUB_TOKEN`, scope *Contents: read/write* pada repo ini).
 - **Checkpoint** (`dataset_accum.jsonl` + `checkpoints/round-N/`) → auto backup tiap
   ronde ke **Hugging Face Hub** (repo privat `degimaru/zdme-checkpoints` — sudah
   di-set di `configs/phase0.json`, backend `hf`, dibuat otomatis bila belum ada;
-  butuh `HF_TOKEN` di Colab atau login `huggingface-cli` di mesin lokal).
+  butuh `HF_TOKEN` di Colab/Kaggle atau login `huggingface-cli` di mesin lokal).
   Google Drive tidak lagi dipakai (menghemat kuota Drive; backend `auto`/`drive`
   masih tersedia di `src/sync.py` bila diperlukan).
-- **Colab reset / sesi terputus?** Ulangi sel 1–3, jalankan ulang
-  sel run yang sama — state dipulihkan dan training **lanjut dari ronde terakhir**
+- **Colab/Kaggle reset atau sesi terputus?** Ulangi sel 1–5 (di Kaggle repo
+  di-clone ulang karena `/kaggle/working` ter-wipe), jalankan ulang sel run yang
+  sama — state dipulihkan dari HF Hub dan training **lanjut dari ronde terakhir**
   (auto-resume; `--start-round N` untuk manual, `--fresh` untuk mulai bersih).
+- Catatan Kaggle: cache model HF dialihkan ke `/kaggle/temp` (scratch sesi) agar
+  output *Save Version* tidak bengkak ~1.2 GB; kuota GPU gratis ±30 jam/minggu
+  (satu run 5 ronde ±2–4 jam); GPU/kuota penuh butuh phone verification akun.
 - Semua sync bersifat *best-effort*: gagal koneksi/token tidak pernah menghentikan
   training. Smoke test memakai `runs_smoke/` + `checkpoints_smoke/` dan tidak sync.
 
