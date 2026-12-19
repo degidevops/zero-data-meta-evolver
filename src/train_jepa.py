@@ -152,7 +152,7 @@ def train_predictor(items_tr, jc, seed=42, device=None, log=print):
             opt.zero_grad()
             loss.backward()
             opt.step()
-            tot += float(loss) * len(idx)
+            tot += loss.detach().item() * len(idx)
             cnt += len(idx)
         hist.append(round(tot / max(1, cnt), 4))
         if (ep + 1) % report_every == 0 or ep == epochs - 1:
