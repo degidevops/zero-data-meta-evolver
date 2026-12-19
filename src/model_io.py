@@ -1,7 +1,10 @@
 """Loading model & generasi batch: base Qwen3 + adapter LoRA opsional.
 
-Catatan hardware: T4 (Turing) TIDAK mendukung bf16 — auto-detect memilih fp16
-di T4, bf16 di Ampere+ (L4/A100). fp32 hanya fallback CPU.
+Catatan hardware: JANGAN percaya torch.cuda.is_bf16_supported() untuk memilih
+dtype — di T4 (Turing, cc 7.5) fungsi itu True, padahal bf16 di sana hanya
+emulasi software: benar tapi ~4x lebih lambat dari fp16 (tanpa tensor core
+bf16, tanpa kernel fused attention). Cek compute capability langsung:
+cc >= 8 (Ampere+, mis. A100/L4) -> bf16; di bawahnya -> fp16. fp32 CPU.
 """
 from __future__ import annotations
 
@@ -15,14 +18,15 @@ _DTYPE_MAP = {
 
 
 def resolve_dtype(name="auto"):
-    """Pilih dtype: 'auto' -> bf16 jika didukung, fp16 jika CUDA (T4), fp32 CPU."""
+    """Pilih dtype: 'auto' -> bf16 jika cc>=8 (Ampere+), fp16 jika CUDA lain (T4), fp32 CPU."""
     dt = _DTYPE_MAP.get((name or "auto").lower(), None)
     if dt is not None:
         return dt
-    if torch.cuda.is_available() and torch.cuda.is_bf16_supported():
-        return torch.bfloat16
     if torch.cuda.is_available():
-        return torch.float16  # T4 / Turing
+        # Bukan is_bf16_supported(): True di T4 padahal bf16 cuma emulasi software (~4x lambat).
+        if torch.cuda.get_device_capability()[0] >= 8:
+            return torch.bfloat16  # Ampere+ (A100/L4): tensor core bf16 native
+        return torch.float16  # T4 / Turing / Pascal / Volta
     return torch.float32
 
 

@@ -25,14 +25,24 @@ Kriteria (roadmap): *skor held-out naik antar ronde tanpa collapse.*
 - Gerbang dead-family tidak pernah aktif (`skipped_families: []`) — benar, tidak ada keluarga 0-pass.
 - Commit run: `68fe19c` → `f1df20c` (lihat `log.md` / riwayat git).
 
-## Riwayat batch (total 25 ronde, 4 batch, loop tak pernah collapse)
+> **Perpanjangan pasca-closure (masih 2026-12-19, hari yang sama):** run dilanjutkan
+> sampai ronde 6–10 (data akum 1567; total ~5,5 jam GPU). Eval pass@1 & pass@4 =
+> **1.000 bertahan** — mengonfirmasi kolam eval beku jenuh (ronde tambahan tidak
+> lagi memberi sinyal, sesuai batasan di bawah). `sum_of_multiples` pulih ke 10/10
+> sejak ronde 6 — keputusan "tidak dikejar" tervalidasi sebagai variance, bukan gap.
+> Catatan teknis: 10 ronde berjalan dengan `dtype=auto` → **bf16 di T4** (emulasi
+> software, ~4x lebih lambat dari fp16 — Turing tanpa tensor core bf16); fixed di
+> `src/model_io.py` (cek compute capability). Analisis per keluarga:
+> **`runs/learnability-fase0.md`**.
+
+## Riwayat batch (total 30 ronde, 4 batch, loop tak pernah collapse)
 
 | Batch | Tanggal | Ronde | Hasil | Catatan |
 |---|---|---|---|---|
 | 1 | 2026-12-18 | 5 | 0.967 → 0.767 | awal; 30 tugas/ronde, masih noisy |
 | 2 | 2026-12-18 | 5 | 1.000 semua ronde | 60 tugas/ronde |
 | 3 | 2026-12-18 | 10 | 0.808 → 0.95 plateau | menemukan kasus `caesar_cipher` mati (0-pass 20 ronde) |
-| fresh | 2026-12-19 | 5 | 0.915 → 1.000 → 0.970 | setelah 3 perbaikan di bawah |
+| fresh | 2026-12-19 | 10 | 0.915 → 1.000 (dip 0.970 = noise; 1.000 bertahan 5 ronde) | setelah 3 perbaikan di bawah; ronde 6–10 = perpanjangan hari yang sama |
 
 **Kasus caesar_cipher → 3 perbaikan** (commit `0bb6690`):
 1. Contoh `caesar_cipher` diperbaiki (3 contoh termasuk case + non-huruf + wrap k>26) — keluarga mati karena example args-nya tidak konsisten dengan referensi.
@@ -43,7 +53,7 @@ Verifikasi fix: caesar di run fresh lolos 1/3 (ronde 1) lalu **3/3 semua ronde b
 
 ## Yang terbukti di Fase 0
 
-1. **Loop zero-data end-to-end**: seluruh 752 solusi training run fresh adalah solusi yang terverifikasi sendiri (verifier = eksekusi sandbox, reward biner); nol data eksternal.
+1. **Loop zero-data end-to-end**: seluruh 1567 solusi training run fresh (10 ronde) adalah solusi yang terverifikasi sendiri (verifier = eksekusi sandbox, reward biner); nol data eksternal.
 2. **Peningkatan held-out tanpa collapse**: 0.915 → 1.000 dalam 4 ronde training; Qwen3-0.6B + RFT/LoRA di T4 gratis.
 3. **Infrastruktur produksi**: auto-sync log (GitHub) + checkpoint (HF Hub `degimaru/zdme-checkpoints`) per ronde, auto-resume setelah reset sesi, smoke test, notebook dual-platform (Colab/Kaggle), gerbang collapse + dead-family.
 
@@ -55,7 +65,8 @@ Verifikasi fix: caesar di run fresh lolos 1/3 (ronde 1) lalu **3/3 semua ronde b
 
 ## Artefak
 
-- Log + data per ronde: `runs/log.md`, `runs/ronde-1..5.json` (fresh); run lama di `runs/archive/`.
+- Log + data per ronde: `runs/log.md`, `runs/ronde-1..10.json` (fresh); run lama di `runs/archive/`.
+- Analisis learnability: `runs/learnability-fase0.md` (digenerate `src/analyze_learnability.py` — jalankan ulang tiap ronde baru).
 - Checkpoint: HF Hub `degimaru/zdme-checkpoints` (adapter per ronde + `dataset_accum.jsonl`).
 - Kode pipeline: `src/taskgen.py` (proposer), `src/verifier.py`, `src/train_rft.py` (learner), `src/evaluate.py`, `src/model_io.py`, `src/sync.py`, `src/run_round.py` (orkestrasi); konfigurasi `configs/phase0.json`.
 

@@ -13,9 +13,10 @@ Base model: Qwen3-0.6B (muat di T4 16GB).
   proposer (tugas kode + unit test) → solver (Qwen3-0.6B, 4-8 sampel) →
   verifier (eksekusi sandbox, reward biner) → learner (RFT + LoRA) →
   evaluasi held-out. Sukses = skor held-out naik antar ronde tanpa collapse —
-  **tercapai**: run fresh 5 ronde (~2 jam di T4), eval pass@1 0.915 → 1.000 →
-  0.970 tanpa collapse; total 25 ronde terbukti di 4 batch.
-  Detail + bukti: `runs/fase0-hasil.md`.
+  **tercapai**: run fresh 10 ronde (~5,5 jam di T4), eval pass@1 0.915 → 1.000
+  tanpa collapse (1.000 bertahan 5 ronde berturut-turut); total 30 ronde terbukti
+  di 4 batch. Detail + bukti: `runs/fase0-hasil.md`; analisis per keluarga:
+  `runs/learnability-fase0.md`.
 - **Fase 0.5 — "Naluri" (JEPA-flavored latent predictor)** — dibangun di atas
   data Fase 0: predictor laten kecil (~1M param) yang memprediksi *embedding*
   solusi dari *spec* tugas (loss cosine + VICReg; encoder = Qwen3-0.6B + adapter
@@ -23,7 +24,8 @@ Base model: Qwen3-0.6B (muat di T4 16GB).
   + rerank hit@1/@2 vs baseline acak. Jalankan via `notebooks/phase0_5.ipynb`
   (dual-platform, pola sama dengan Fase 0).
 - **Fase 1** — proposer ikut berevolusi (reward learnability, pola Absolute Zero).
-  Predictor Fase 0.5 = komponen "naluri" untuk meta-planner.
+  Predictor Fase 0.5 = komponen "naluri" untuk meta-planner. Data learnability
+  awal (10 ronde fresh): `runs/learnability-fase0.md`.
 - **Fase 2** — layer meta: evolusikan strategi belajar/cari itu sendiri.
   Jangkar anti-sirkular: kolam tugas held-out beku, benchmark eksternal hanya
   untuk pengukuran, uji lintas-environment (pola DiscoRL).
