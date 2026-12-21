@@ -50,7 +50,7 @@
 
 **Verifikasi Batch 2 (2026-12-21):** `py_compile` 5 file OK; uji logika A1 via AST-extract `load_accum`/`save_accum` (tanpa torch): 4/4 lulus — roundtrip + tanpa `.tmp` tersisa, baris korup di-skip dengan warning (valid tetap utuh), file tak ada → `[]`, save menimpa bersih. Pemanggil `restore_checkpoints` lain (`run_jepa.py:93`, `notebooks/phase0_5.ipynb` sel 7) mengabaikan return → tri-state aman. Smoke run di Colab masih dibutuhkan untuk jalur GPU/sync sungguhan.
 
-**Verifikasi Batch 4 (2026-12-21):** `py_compile` semua src OK; `unittest discover tests/` hijau (15 uji `jepa_metrics` + 3 uji guard FAMILIES — murni Python tanpa torch, juga jalan di CI GitHub Actions `.github/workflows/ci.yml`); `requirements.txt` ditulis; notebook `phase0_5.ipynb` D1/D2/D3 difix + `ast.parse` semua code cell OK; `logs/` dihapus dari git; `runs/jepa-smoke.json` dihapus; entri `.gitignore` ganda dihapus; tag anotasi `round-11-heldout` → `61f4eb3`; dokumen (README / fase0-hasil / spec / learnability) diperbarui & diregenerasi ke 11 ronde & 1743 solusi. **Sisa P4:** LICENSE menunggu pilihan pemilik (MIT / Apache-2.0 / dll).
+**Verifikasi Batch 4 (2026-12-21):** `py_compile` semua src OK; `unittest discover tests/` hijau (15 uji `jepa_metrics` + 3 uji guard FAMILIES — murni Python tanpa torch, juga jalan di CI GitHub Actions `.github/workflows/ci.yml`); `requirements.txt` ditulis; notebook `phase0_5.ipynb` D1/D2/D3 difix + `ast.parse` semua code cell OK; `logs/` dihapus dari git; `runs/jepa-smoke.json` dihapus; entri `.gitignore` ganda dihapus; tag anotasi `round-11-heldout` → `61f4eb3`; dokumen (README / fase0-hasil / spec / learnability) diperbarui & diregenerasi ke 11 ronde & 1743 solusi. **Sisa P4:** TIDAK ADA — LICENSE MIT dipilih pemilik 2026-12-21.
 
 ### Major — Batch 3: Spec + metadata (sebelum korpus tumbuh)
 
@@ -66,7 +66,7 @@
 
 | ID | Temuan | Status |
 |----|--------|--------|
-| P4 | LICENSE, `requirements.txt`, unit test jepa_metrics yang di-commit (`tests/`), CI lint+test ringan | ✅ (selain LICENSE — menunggu pilihan pemilik) |
+| P4 | LICENSE, `requirements.txt`, unit test jepa_metrics yang di-commit (`tests/`), CI lint+test ringan | ✅ LICENSE MIT + sisanya (commit 4d3988f + LICENSE) |
 | M3 | Smoke JEPA tulis `runs/jepa-smoke.json` (runs riil, ikut ter-commit) padahal predictor smoke sudah dipisah `checkpoints_smoke` — inkonsisten konvensi `runs_smoke` | ✅ |
 | M5 | `git tag` = 0; strategi tag `round-N-heldout` terdokumentasi tapi tak pernah dipraktikkan | ✅ |
 | M6 | Folder `logs/` vestigial (hanya `.gitkeep`); entri `checkpoints/` ganda di `.gitignore` (baris 2 vs 23-24, negasi mati) | ✅ |
@@ -112,7 +112,7 @@ Uji fungsional eksternal menguji **jalur jujur** (kode salah → ditolak; infini
 | 1 | Keamanan verifier (C1-C3, M2, Cm1-Cm5) — `src/verifier.py` saja | uji lokal murni-Python (tanpa torch): pass/wrong/tamper-stdout/env-bocor/suite-kosong/timeout-killpg/strict-tipe | ✅ 18/18 uji lokal lulus |
 | 2 | Ketahanan + konsistensi (A1, A2/F1, A3, C4, F2/M4, P3) | `py_compile` semua + uji纯 logika yang bisa dijalankan lokal; smoke run di Colab | ✅ |
 | 3 | Spec + metadata (E1–E4; P5 menunggu keputusan pemilik) + `model_tag`/`families_sig` di record kandidat | review teks spec; smoke untuk field baru | ✅ b552228 |
-| 4 | Higiene + minor (P4, M3, M5, M6, M8, F-A guard, B1–B5, D1–D3, F1/F3/F5, C-misc) | py_compile + jalankan test | ✅ (LICENSE menunggu pemilik) |
+| 4 | Higiene + minor (P4, M3, M5, M6, M8, F-A guard, B1–B5, D1–D3, F1/F3/F5, C-misc) | py_compile + jalankan test | ✅ |
 
 Setiap batch = satu commit (prefiks `fix(...)`/`docs:`/`chore:`) + push; dokumen ini diperbarui statusnya per batch.
 

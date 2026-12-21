@@ -178,3 +178,8 @@ dicatat di log run, bukan file-nya.
 **Masa depan (pengaman RSI):** saat agen mulai memodifikasi dirinya sendiri,
 git = audit trail + mekanisme rollback — setiap self-modification adalah commit
 yang bisa direview dan dibatalkan (prinsip archive Darwin Gödel Machine).
+
+## Lisensi
+
+[MIT](LICENSE) © 2026 degidevops — bebas dipakai, dimodifikasi, dan didistribusikan
+tanpa garansi apa pun.
