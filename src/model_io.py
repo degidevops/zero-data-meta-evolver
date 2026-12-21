@@ -8,6 +8,9 @@ cc >= 8 (Ampere+, mis. A100/L4) -> bf16; di bawahnya -> fp16. fp32 CPU.
 """
 from __future__ import annotations
 
+import hashlib
+import os
+
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -28,6 +31,24 @@ def resolve_dtype(name="auto"):
             return torch.bfloat16  # Ampere+ (A100/L4): tensor core bf16 native
         return torch.float16  # T4 / Turing / Pascal / Volta
     return torch.float32
+
+
+def model_tag(model_id, adapter):
+    """Tag unik state encoder (audit 2026-12-21 E2/P3): model_id + sha16(adapter).
+
+    Definisi tunggal dipakai run_jepa (fingerprint cache embedding) dan run_round
+    (field model_tag di record kandidat) — menegakkan "encoder = adapter
+    pembuat" (spec §3.4). Adapter tak ada / safetensors tak utuh -> 'base'."""
+    sha = None
+    if adapter:
+        f = os.path.join(adapter, "adapter_model.safetensors")
+        if os.path.exists(f):
+            h = hashlib.sha256()
+            with open(f, "rb") as fh:
+                for chunk in iter(lambda: fh.read(1 << 20), b""):
+                    h.update(chunk)
+            sha = h.hexdigest()[:16]
+    return f"{model_id}|sha={sha or 'base'}"
 
 
 def chat_prompt(tok, prompt_text, thinking=False):

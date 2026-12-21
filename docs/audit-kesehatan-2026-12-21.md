@@ -46,16 +46,18 @@
 
 **Fix Batch 2:** `save_accum` atomik (`.tmp`+`os.replace`, pola `save_candidates`) + `load_accum` recovery per-baris dengan warning + dedup merge key `(instance_id, solution)` (A1); eval pakai adapter round terakhir yang ADA saat training dilewati + flag `no_new_data` + gerbang collapse hanya aktif bila ronde ini training (A2/F1); simpan adapter via `.partial`→rename + `detect_start_round` wajib `adapter_config.json` DAN `adapter_model.safetensors` (A3); `restore_checkpoints` return tri-state (`restored/local/empty/failed`) + `run_round` skip backup remote bila `failed` (warning keras) + warning overwrite di `--fresh` (C4); `--fresh` auto-arsip `runs/ronde-*.json` + `log.md` → `runs/archive/fresh-<ts>/` + warning candidates_accum (F2/M4); `verifier.norm_code` dipakai jepa_eval sebelum embed (P3 — `norm_code` dipindah ke `verifier.py` agar tanpa rantai import berat).
 
+**Verifikasi Batch 3 (2026-12-21):** `py_compile` OK; uji `model_tag` via AST-extract 5/5 (None/directori-kosong→`base`, sha16 determinan, sensitif isi). E2: record kandidat kini membawa `model_tag`+`families_sig`; definisi tag tunggal di `model_io.model_tag` (run_jepa `_model_tag` jadi alias — tag lintas modul identik). **Backfill:** record ronde 1–11 belum bertag — dapat di-backfill via join `ronde-(r-1).json` + sha adapter di HF bila korpus single-gen perlu diperluas; atau treat sebagai pra-E2 (exclude dari korpus T2). E1/E3/E4: perubahan teks spec (§5.5 aturan keputusan konjungsi + temperature scaling split-latih-only; §3.4 penegakan single-generasi; baseline 1.000/11 ronde).
+
 **Verifikasi Batch 2 (2026-12-21):** `py_compile` 5 file OK; uji logika A1 via AST-extract `load_accum`/`save_accum` (tanpa torch): 4/4 lulus — roundtrip + tanpa `.tmp` tersisa, baris korup di-skip dengan warning (valid tetap utuh), file tak ada → `[]`, save menimpa bersih. Pemanggil `restore_checkpoints` lain (`run_jepa.py:93`, `notebooks/phase0_5.ipynb` sel 7) mengabaikan return → tri-state aman. Smoke run di Colab masih dibutuhkan untuk jalur GPU/sync sungguhan.
 
 ### Major — Batch 3: Spec + metadata (sebelum korpus tumbuh)
 
 | ID | Temuan | Lokasi | Status |
 |----|--------|--------|--------|
-| E1 | Gate §5.5 ambigu: konjungsi/disjungsi holdout LOFO vs by-task tak terdefinisi → verdict bisa berbalik (bertentangan dengan prinsip anti-HARKing spec sendiri) | `docs/spec-jepa-t1-t2.md:197-201` | ⬜ Batch 3 |
-| E2 | Record kandidat TANPA `model_tag`/`families_sig` → tak bisa ditegakkan "encoder = adapter pembuat" (spec:91); `_fingerprint` mencampur generasi di bawah satu tag; **perlu sebelum korpus tumbuh** (backfill via join `ronde-(r-1).json` masih mungkin) | `src/run_round.py:279-286` | ⬜ Batch 3 |
-| E3 | Koherensi encoder: §3.4 ("encoder = adapter pembuat") vs §3.3 (harvest base); model aktif jenuh (±0,8% negatif) → gate "≥30% negatif" mustahil dari akumulasi in-loop | `docs/spec-jepa-t1-t2.md:91` vs `:75-82` | ⬜ Batch 3 |
-| E4 | Baseline "pass@1 beku 0.950" SALAH di spec — itu angka batch pra-fresh terarsip; run fresh berakhir **1.000** (fase0-hasil.md:45); "10 ronde" basi (kini 11) | `docs/spec-jepa-t1-t2.md:50`, `:101` | ⬜ Batch 3 |
+| E1 | Gate §5.5 ambigu: konjungsi/disjungsi holdout LOFO vs by-task tak terdefinisi → verdict bisa berbalik (bertentangan dengan prinsip anti-HARKing spec sendiri) | `docs/spec-jepa-t1-t2.md:197-201` | ✅ Batch 3 |
+| E2 | Record kandidat TANPA `model_tag`/`families_sig` → tak bisa ditegakkan "encoder = adapter pembuat" (spec:91); `_fingerprint` mencampur generasi di bawah satu tag; **perlu sebelum korpus tumbuh** (backfill via join `ronde-(r-1).json` masih mungkin) | `src/run_round.py:279-286` | ✅ Batch 3 |
+| E3 | Koherensi encoder: §3.4 ("encoder = adapter pembuat") vs §3.3 (harvest base); model aktif jenuh (±0,8% negatif) → gate "≥30% negatif" mustahil dari akumulasi in-loop | `docs/spec-jepa-t1-t2.md:91` vs `:75-82` | ✅ Batch 3 |
+| E4 | Baseline "pass@1 beku 0.950" SALAH di spec — itu angka batch pra-fresh terarsip; run fresh berakhir **1.000** (fase0-hasil.md:45); "10 ronde" basi (kini 11) | `docs/spec-jepa-t1-t2.md:50`, `:101` | ✅ Batch 3 |
 | P5 | Gerbang collapse (0.8× prev) tidak menangkap kemerosotan bertahap (tiap langkah ≥0.8×) — relevan Fase 1 (proposer berevolusi). Opsi desain: best-so-far / moving-average — **butuh keputusan pemilik** | `src/run_round.py:339-347` | ⬜ Batch 3 (opsional) |
 
 ### Minor — Batch 4: Higiene + somatis

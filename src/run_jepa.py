@@ -66,22 +66,10 @@ def resolve_adapter(ckpt_dir, mode, log=print):
 
 
 def _model_tag(model_id, adapter):
-    """Tag unik state encoder untuk fingerprint cache embedding.
-
-    WAJIB menyertakan sha adapter (kalau ada): setelah ronde RFT baru,
-    adapter berubah -> embedding spec/solusi harus dihitung ulang, tidak
-    boleh pakai cache dari encoder state lain. Tanpa ini, cache lama akan
-    dipakai ulang diam-diam dan semua metrik jadi invalid (temuan review #3)."""
-    sha = None
-    if adapter:
-        f = os.path.join(adapter, "adapter_model.safetensors")
-        if os.path.exists(f):
-            h = hashlib.sha256()
-            with open(f, "rb") as fh:
-                for chunk in iter(lambda: fh.read(1 << 20), b""):
-                    h.update(chunk)
-            sha = h.hexdigest()[:16]
-    return f"{model_id}|sha={sha or 'base'}"
+    """Alias model_io.model_tag — definisi tunggal (dipakai bersama run_round;
+    audit 2026-12-21 E2: tag wajib identik lintas modul agar cache & record
+    kandidat konsisten)."""
+    return model_io.model_tag(model_id, adapter)
 
 
 def resolve_accum(cfg, log=print):

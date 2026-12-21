@@ -47,7 +47,7 @@ Semua 11 ID di §11 dokumen **valid** dan cocok dengan judul paper. Status angka
 | Data transisi (§7: state/action/next_state/verifier_result/thought_steps) | ❌ Belum ada format transisi lengkap. Yang ada: (spec, solution) winner di `dataset_accum.jsonl`; SEMUA kandidat + verdict di `candidates_accum.jsonl` (sejak `e7bcfa9`). Tidak ada transisi edit/aksi (pipeline menghasilkan solusi sekaligus, bukan edit bertahap) → **T2 v0 dibatasi ke (spec, code) → pass/fail**; transisi penuh = kerja lanjutan (prasyarat T3) |
 | thought_steps (lapisan 2/T3) | ❌ Tidak ada — solusi dihasilkan langsung tanpa CoT tercatat. T3 di luar cakupan spek ini |
 | Kolam held-out beku (seed 777) + verifier eksekusi | ✅ Ada & jadi jangkar — `src/evaluate.py`, `src/verifier.py` |
-| Loop evolusi (proposer→solver→verifier→learner) | ✅ `src/run_round.py` 10 ronde tuntas, pass@1 beku 0.950, Fase 0 ditutup |
+| Loop evolusi (proposer→solver→verifier→learner) | ✅ `src/run_round.py` 11 ronde fresh tuntas, pass@1 beku 1.000 (0.950 = angka batch pra-fresh terarsip), Fase 0 ditutup |
 
 ---
 
@@ -89,6 +89,7 @@ Jika belum terpenuhi → tunda training T2, lanjut akumulasi (otomatis) atau har
 - T2: holdout **by family** (leave-one-family-out / LOFO) = uji generalisasi ke keluarga belum terlihat; holdout **by task** (acak, family sama) = uji generalisasi dalam keluarga. Keduanya dilaporkan terpisah.
 - T2 dievaluasi pada set **kaya-negatif** (tugas segar / harvest), bukan kolam jenuh — pelajaran Fase 0.5: AUC 0,22 diukur dari 30 negatif rapuh yang menumpuk di 2 keluarga (`sum_of_multiples`, `is_prime`), jadi metrik yang salah, bukan (hanya) predictor yang buruk.
 - Encoder T2 = adapter **generasi yang sama** dengan pembuat kandidat (distribusi cocok); router dalam-loop selalu memakai adapter aktif ronde berjalan.
+- **Penegakan (E2/E3):** setiap record kandidat membawa `model_tag` (= model_id + sha16 adapter pembuat, `base` bila tanpa adapter) dan `families_sig`. T2 v0 dilatih/dievaluasi pada **korpus single-generasi** (satu model_tag dominan); record tag lain dikecualikan atau dipakai di ablation terpisah. Harvest bootstrap (§3.3) wajib mencatat model_tag adapter aktif saat harvest — harvest dengan model aktif saat ini koheren selama korpus tetap single-generasi; jangan "meminjam" negatif dari generasi lain untuk mengejar gate ≥30% negatif.
 - T1 ablation dievaluasi di **tugas segar** (seed/instance baru dari generator 20 keluarga, bukan yang pernah latih/eval) + regression guard kolam beku.
 
 ---
@@ -98,7 +99,7 @@ Jika belum terpenuhi → tunda training T2, lanjut akumulasi (otomatis) atau har
 ### 4.1 Cakupan
 
 - Hanya **Lapisan 1** (objektif latih). Versi **minimal** dokumen §4: 1 backbone + talker + **satu predictor laten bersama**. Untuk T1, mode yang aktif = **mode pikiran** (tidak ada aksi bahasa di pipeline saat ini; mode dunia = T2/T3). Pemisahan 2-head vs 3-head = ablation T4 (di luar spek ini).
-- T0 (dokumen §9): baseline pass@1 kolam beku **sudah diukur** (10 ronde, 0.950, seed tercatat); **kalibrasi (ECE) belum** — akan dikerjakan di T2 (§5.5), yang merupakan rumah kalibrasi yang benar.
+- T0 (dokumen §9): baseline pass@1 kolam beku **sudah diukur** (11 ronde fresh, akhir 1.000; batch pra-fresh 0.950 — terarsip; seed tercatat); **kalibrasi (ECE) belum** — akan dikerjakan di T2 (§5.5), yang merupakan rumah kalibrasi yang benar.
 
 ### 4.2 Arsitektur
 
@@ -199,6 +200,11 @@ T2 dinyatakan LULUS jika (pada holdout LOFO + by-task, set kaya-negatif):
 2. **ECE ≤ 0.05** (setelah temperature scaling), dan
 3. **Penghematan ≥ 30%** eksekusi sandbox pada recall(pass) ≥ 0.99, dan
 4. **Guard:** pass@1 kolam beku tidak turun pada ronde dengan router aktif.
+
+**Aturan keputusan (E1 — ambiguitas dishankan; pra-registrasi, tetap dapat disetel user sebelum eksekusi):**
+- AUC dan ECE dihitung **terpisah per split holdout** (LOFO-family dan by-task); kriteria 1–3 adalah **konjungsi**: kedua split harus lolos. AUC pooled lintas-split dilaporkan informatif saja, tidak menentukan verdict.
+- AUC per-keluarga dilaporkan terpisah; keluarga dengan <5 negatif di split itu dikecualikan dari laporan per-keluarga (rapuh) tapi tetap masuk AUC split. Keluarga dengan AUC <0.70 (n≥5) ditandai item diagnostik, tidak memblokir gate.
+- Temperature scaling di-fit **hanya pada split latih** (tidak pernah pada holdout); penghematan (kriteria 3) dihitung pada union set holdout.
 
 Gagal gate → diagnostik dulu (distribusi kelas? keluarga mana yang memburuk? kalibrasi per-keluarga?), jangan longgarkan gate setelah tahu hasil (HARKing).
 

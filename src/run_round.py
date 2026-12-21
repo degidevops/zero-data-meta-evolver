@@ -263,6 +263,12 @@ def run_round(r, cfg, log=print, restore_failed=False):
     if r > 1 and os.path.isdir(prev_adapter):
         model, tok = model_io.load_with_adapter(model, tok, prev_adapter)
         logf(f"adapter round-{r - 1} dimuat (model membaik antar ronde)")
+    # E2: tag encoder pembuat kandidat ronde ini (spec §3.4 — "encoder =
+    # adapter pembuat"). Cermin kondisi pemuatan di atas: adapter round-(r-1)
+    # bila dimuat, jika tidak base. families_sig dihitung sekali per ronde.
+    gen_adapter = prev_adapter if (r > 1 and os.path.isdir(prev_adapter)) else None
+    gen_tag = model_io.model_tag(cfg["model"], gen_adapter)
+    fams_sig = taskgen.families_signature()
 
     outs = model_io.generate_many(
         model, tok, [t.prompt for t in tasks],
@@ -297,6 +303,9 @@ def run_round(r, cfg, log=print, restore_failed=False):
                     "code": norm_code(code), "passed": bool(v["passed"]),
                     "n_passed": v.get("n_passed"), "total": v.get("total"),
                     "error": v.get("error"),
+                    # E2: provenance encoder + signature keluarga — menegakkan
+                    # "encoder = adapter pembuat" saat T2 dilatih (single-gen corpus).
+                    "model_tag": gen_tag, "families_sig": fams_sig,
                 })
             if v["passed"]:
                 n_passed += 1
@@ -399,7 +408,7 @@ def run_round(r, cfg, log=print, restore_failed=False):
         "git": git_hash(),
         "smoke": bool(cfg.get("_smoke")),
         "config": cfg,
-        "families_sig": taskgen.families_signature(),
+        "families_sig": fams_sig,
         "sampling": {
             "n_tasks": len(tasks), "n_solutions": n_sols,
             "pass_rate": round(pass_rate, 4), "tasks_solved": tasks_solved,
