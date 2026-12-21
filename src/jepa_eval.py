@@ -79,7 +79,10 @@ def run_eval(model, tok, predictor, pool, ecfg, vcfg, log=print):
                  for ci, (code, _) in enumerate(cands) if code]
     code_z = {}
     if code_keys:
-        codes = [task_cands[ti][ci][0] for ti, ci in code_keys]
+        # P3: normalisasi sebelum embed — identik dengan jalur latih (run_round
+        # menyimpan "solution": norm_code(code) dan train_jepa meng-embed versi
+        # ternormalisasi). Kode mentah = distribusi input beda saat eval.
+        codes = [verifier.norm_code(task_cands[ti][ci][0]) for ti, ci in code_keys]
         zs_all = embed_texts(model, tok, codes, batch_size=ebs)
         for key, z in zip(code_keys, zs_all):
             code_z[key] = z

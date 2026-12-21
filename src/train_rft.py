@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 
 import torch
 from torch.utils.data import Dataset
@@ -163,8 +164,22 @@ def train_rft(model_id, examples, cfg, out_dir, log=print):
     )
     trainer.train()
 
-    os.makedirs(out_dir, exist_ok=True)
-    model.save_pretrained(out_dir)  # hanya adapter (peft)
+    # A3: simpan atomik — tulis ke .partial lalu rename; direktori adapter tidak
+    # pernah terlihat setengah jadi oleh detect_start_round/backup (crash di
+    # tengah save_pretrained dulu menyisakan direktori parsial yang tertangkap
+    # resume/backup sebagai adapter utuh).
+    partial = out_dir + ".partial"
+    if os.path.isdir(partial):
+        shutil.rmtree(partial)
+    model.save_pretrained(partial)  # hanya adapter (peft)
+    old = out_dir + ".old"
+    if os.path.isdir(old):
+        shutil.rmtree(old)
+    if os.path.isdir(out_dir):
+        os.rename(out_dir, old)
+    os.rename(partial, out_dir)
+    if os.path.isdir(old):
+        shutil.rmtree(old, ignore_errors=True)
 
     loss = None
     history = getattr(getattr(trainer, "state", None), "log_history", None) or []

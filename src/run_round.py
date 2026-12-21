@@ -63,26 +63,41 @@ def git_hash():
         return "unknown"
 
 
-def norm_code(code):
-    return "\n".join(line.rstrip() for line in (code or "").strip().splitlines())
+norm_code = verifier.norm_code  # definisi tunggal (dipakai bersama jepa_eval — P3)
 
 
 def load_accum(path):
+    """A1: recovery per-baris — baris korup dilewati dengan warning, tidak
+    mematikan seluruh resume; tulis atomik membuat korupsi jarang terjadi."""
     if not os.path.exists(path):
         return []
-    out = []
+    out, bad = [], 0
     with open(path, encoding="utf-8") as f:
         for line in f:
             line = line.strip()
-            if line:
+            if not line:
+                continue
+            try:
                 out.append(json.loads(line))
+            except json.JSONDecodeError:
+                bad += 1
+    if bad:
+        print(f"⚠️ load_accum: {bad} baris korup dilewati di {path} — "
+              "pertimbangkan restore salinan sehat dari HF Hub/Drive")
     return out
 
 
 def save_accum(path, examples):
-    with open(path, "w", encoding="utf-8") as f:
+    """A1: atomik (.tmp + fsync + os.replace) — crash di tengah tulis tidak
+    lagi meninggalkan dataset_accum.jsonl terpotong (resume berikutnya
+    dulu gagal total karena json.loads telanjang)."""
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
         for ex in examples:
             f.write(json.dumps(ex, ensure_ascii=False) + "\n")
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
 
 
 def save_candidates(path, records, r):
@@ -209,7 +224,7 @@ def append_log_md(runs_dir, d):
 # Satu ronde
 # ---------------------------------------------------------------------------
 
-def run_round(r, cfg, log=print):
+def run_round(r, cfg, log=print, restore_failed=False):
     t0 = time.time()
     ckpt = os.path.join(ROOT, cfg.get("output_dir", "checkpoints"))
     runs = os.path.join(ROOT, cfg.get("runs_dir", "runs"))
@@ -311,10 +326,25 @@ def run_round(r, cfg, log=print):
              f"total {total_lines} baris -> {os.path.basename(cand_path)}")
 
     # --- 4. Akumulasi dataset (cap + seimbang) ------------------------------
-    accum = load_accum(accum_path) + verified
+    # A1: dedup lintas-ronde — bila ronde yang sama dijalankan ulang pasca
+    # crash, winner dengan (instance_id, solution) sama tidak ditambahkan dua kali.
+    prev_accum = load_accum(accum_path)
+    seen_keys = {(e.get("instance_id"), e.get("solution")) for e in prev_accum}
+    fresh = []
+    n_dup = 0
+    for e in verified:
+        k = (e.get("instance_id"), e.get("solution"))
+        if k in seen_keys:
+            n_dup += 1
+            continue
+        seen_keys.add(k)
+        fresh.append(e)
+    if n_dup:
+        logf(f"dedup: {n_dup} winner duplikat lintas-ronde dilewati (ronde diulang)")
+    accum = prev_accum + fresh
     accum = balance_cap(accum, cfg["data"]["max_examples_total"])
     save_accum(accum_path, accum)
-    logf(f"dataset akumulasi: {len(accum)} contoh (+{len(verified)} baru)")
+    logf(f"dataset akumulasi: {len(accum)} contoh (+{len(fresh)} baru)")
 
     # --- 5. Latih adapter LoRA baru (RFT) -----------------------------------
     train_stats = None
@@ -326,12 +356,27 @@ def run_round(r, cfg, log=print):
         logf("tidak ada solusi terverifikasi baru — training dilewati")
 
     # --- 6. Evaluasi held-out beku ------------------------------------------
+    # A2/F1: bila training ronde ini dilewati, evaluasi adapter terakhir yang
+    # ADA (bukan base model polos) dan tandai NO_NEW_DATA — jika tidak, gerbang
+    # collapse membandingkan model berbeda dan bisa membunyikan alarm palsu.
+    eval_adapter = adapter_dir if train_stats is not None else None
+    if train_stats is None:
+        for rr in range(r - 1, 0, -1):
+            cand = os.path.join(ckpt, f"round-{rr}")
+            if os.path.isdir(cand):
+                eval_adapter = cand
+                break
     eval_pool = taskgen.make_pool(cfg["eval_pool_per_family"],
                                   cfg["seeds"]["eval"], "eval-frozen")
     model, tok = model_io.load_base(cfg["model"], cfg.get("dtype", "auto"))
-    if os.path.isdir(adapter_dir):
-        model, tok = model_io.load_with_adapter(model, tok, adapter_dir)
+    if eval_adapter and os.path.isdir(eval_adapter):
+        model, tok = model_io.load_with_adapter(model, tok, eval_adapter)
     metrics = evaluate.evaluate_model(model, tok, eval_pool, cfg, log=logf)
+    if train_stats is None:
+        metrics["no_new_data"] = True
+        logf("eval memakai adapter "
+             f"{os.path.basename(eval_adapter) if eval_adapter else '(base, tidak ada adapter)'}"
+             " — training ronde ini dilewati (NO_NEW_DATA)")
     del model
     model_io.free_memory()
 
@@ -339,7 +384,9 @@ def run_round(r, cfg, log=print):
     status = "ok"
     gate = cfg.get("collapse_gate")
     prev_path = os.path.join(runs, f"ronde-{r - 1}.json")
-    if gate and r > 1 and os.path.exists(prev_path):
+    # A2/F1: gerbang hanya aktif bila ronde ini melatih adapter baru — model
+    # ronde yang skip training (adapter lama) tidak boleh memicu alarm palsu.
+    if gate and r > 1 and train_stats is not None and os.path.exists(prev_path):
         with open(prev_path) as f:
             prev_p1 = json.load(f).get("eval", {}).get("pass@1")
         if prev_p1 and metrics["pass@1"] < gate * prev_p1:
@@ -366,15 +413,28 @@ def run_round(r, cfg, log=print):
         "status": status,
         "seconds": round(time.time() - t0, 1),
     }
-    with open(os.path.join(runs, f"ronde-{r}.json"), "w") as f:
+    ronde_path = os.path.join(runs, f"ronde-{r}.json")
+    tmp = ronde_path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(d, f, indent=2, ensure_ascii=False)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, ronde_path)
     append_log_md(runs, d)
 
     # --- 8. Sinkronisasi otomatis (best-effort; smoke tidak pernah sync) ----
     if not cfg.get("_smoke"):
         try:
             from src import sync
-            sync.backup_checkpoints(ckpt, r, cfg, log=logf)
+            if restore_failed:
+                # C4: restore sesi ini gagal/tak terverifikasi -> state remote
+                # tidak diketahui -> JANGAN timpa backup HF/Drive (masih bisa
+                # berisi riwayat sehat). Sync log git tetap aman (append-only).
+                logf("⚠️ backup checkpoint REMOTE DILEWATI ronde ini — restore sesi "
+                     "ini gagal; state remote TIDAK ditimpa. Pulihkan manual via "
+                     "sync.restore_checkpoints lalu jalankan ulang ronde ini.")
+            else:
+                sync.backup_checkpoints(ckpt, r, cfg, log=logf)
             sync.git_sync_logs(d, cfg, log=logf)
         except Exception as e:
             logf(f"⚠️ sync gagal (training tidak terpengaruh): {e}")
@@ -418,22 +478,57 @@ def main():
         print("=== MODE SMOKE: pipeline diverifikasi dengan angka kecil ===")
 
     ckpt = os.path.join(ROOT, cfg.get("output_dir", "checkpoints"))
+    restore_failed = False  # C4: True bila restore sesi gagal (skip backup remote)
     if args.smoke:
         start = 1
     elif args.fresh:
+        # M4: beri peringatan sebelum menghapus candidates_accum.jsonl (bahan JEPA-T2).
+        cand_local = os.path.join(ckpt, "candidates_accum.jsonl")
+        if os.path.exists(cand_local):
+            try:
+                with open(cand_local, encoding="utf-8") as f:
+                    n_cand = sum(1 for ln in f if ln.strip())
+            except OSError:
+                n_cand = "?"
+            print(f"⚠️ MODE FRESH: candidates_accum.jsonl ({n_cand} baris — bahan "
+                  "JEPA-T2) akan dihapus dari lokal. Backup terakhir ada di HF "
+                  "Hub/Drive (bisa dipulihkan via restore_checkpoints).")
         if os.path.isdir(ckpt):
             shutil.rmtree(ckpt)
         os.makedirs(ckpt, exist_ok=True)
+        # P2/F2: arsipkan riwayat ronde agar gerbang dead-family + log benar-benar
+        # mulai bersih (dulunya manual — preseden de792cf).
+        runs_dir = os.path.join(ROOT, cfg.get("runs_dir", "runs"))
+        n_arch = 0
+        if os.path.isdir(runs_dir):
+            old_logs = [f for f in sorted(os.listdir(runs_dir))
+                        if f.startswith("ronde-") and f.endswith(".json")]
+            if old_logs:
+                ts = time.strftime("%Y%m%d-%H%M%S")
+                adir = os.path.join(runs_dir, "archive", f"fresh-{ts}")
+                os.makedirs(adir, exist_ok=True)
+                for f in old_logs:
+                    shutil.move(os.path.join(runs_dir, f), os.path.join(adir, f))
+                    n_arch += 1
+                lg = os.path.join(runs_dir, "log.md")
+                if os.path.exists(lg):
+                    shutil.move(lg, os.path.join(adir, "log.md"))
         start = 1
-        print("=== MODE FRESH: state lokal dihapus — mulai dari ronde 1 ===")
+        print(f"=== MODE FRESH: mulai dari ronde 1 — {n_arch} log ronde diarsipkan "
+              "ke runs/archive/fresh-<ts>/; state remote (HF/Drive) akan ditimpa "
+              "oleh fresh run ini ===")
     else:
         # Pulihkan state dari storage persisten bila lokal kosong (Colab reset)
         try:
             from src import sync
-            sync.restore_checkpoints(ckpt, cfg, print)
+            # C4: hasil tri-state — "failed" = state remote tidak diketahui ->
+            # backup remote sesi ini dilewati (jangan timpa riwayat yang mungkin sehat).
+            rstat = sync.restore_checkpoints(ckpt, cfg, print)
+            restore_failed = (rstat == "failed")
             start = args.start_round or sync.detect_start_round(ckpt, print)
         except Exception as e:
             print(f"⚠️ sync/restore gagal — lanjut tanpa resume: {e}")
+            restore_failed = True
             start = args.start_round or 1
         if args.start_round is not None:
             start = args.start_round  # override eksplisit selalu menang
@@ -447,7 +542,7 @@ def main():
 
     rounds = args.rounds or cfg["rounds"]
     for r in range(start, start + rounds):
-        d = run_round(r, cfg)
+        d = run_round(r, cfg, restore_failed=restore_failed)
         if d["status"] == "COLLAPSE_WARNING":
             print("\n⚠️ Collapse terdeteksi — loop dihentikan sebelum merusak model.")
             print("Lihat runs/ untuk detail. Ini WORKING AS DESIGNED (gerbang anti-collapse).")

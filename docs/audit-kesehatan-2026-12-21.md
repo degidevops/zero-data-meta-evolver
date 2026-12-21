@@ -36,15 +36,17 @@
 
 | ID | Temuan | Lokasi | Status |
 |----|--------|--------|--------|
-| A1 | `save_accum` non-atomik (crash → file terpotong → `load_accum` json.loads telanjang gagal di SETIAP resume) + merge `load_accum + verified` TANPA dedup (crash pasca-merge → resume mengulang ronde → winner terduplikasi diam-diam) | `src/run_round.py:82-86`, `:314`, `:70-80` | ⬜ Batch 2 |
-| A2≡F1 | Training dilewati (verified kosong) → eval memuat **base model segar** dan dicatat sebagai hasil ronde r → gerbang collapse bandingkan base vs adapter prev → **COLLAPSE_WARNING palsu → loop berhenti permanen** | `src/run_round.py:320-337`, `:345`, `:448-455` | ⬜ Batch 2 |
-| A3 | `save_pretrained` multi-file non-atomik + `detect_start_round` hanya cek `adapter_model.safetensors` → direktori adapter parsial dianggap utuh; backup meng-upload folder parsial | `src/train_rft.py:167`; `src/sync.py:388-397` | ⬜ Batch 2 |
-| C4 | Restore gagal **diam-diam** (return False diabaikan; hanya exception yang dicatat) → mulai ronde 1 → `backup_checkpoints` overwrite TANPA syarat di HF/Drive → state remote sehat hilang dari pandangan (recoverable dari riwayat HF, tapi senyap) | `src/sync.py:379-381`; `src/run_round.py:433-437` | ⬜ Batch 2 |
-| F2≡P2 | `--fresh` menghapus checkpoints tapi TIDAK menyentuh `runs/` → `families_dead` bisa mewarisi riwayat lama (jalur nyata: crash setelah training sebelum tulis `ronde-{r}.json` + resume `--start-round r+1` → file lama `round r < r+1`, sig sama, terbaca);plus `--fresh` **diam-dima menimpa** `ronde-*.json` lama. Preseden: arsip manual `de792cf` sebelum run fresh 19 Des | `src/run_round.py:147-182`, `:423-428` | ⬜ Batch 2 |
-| M4 | `--fresh` ikut menghapus `candidates_accum.jsonl` (bahan latih JEPA-T2, ±0,4 MB/ronde) tanpa peringatan (backup HF ada, tapi senyap) | `src/run_round.py:425` | ⬜ Batch 2 |
-| P3 | **Mismatch `norm_code`:** jalur latih embed `norm_code(code)` (`run_round.py:294` → `train_jepa.py:74`), tapi `jepa_eval.py:75-85` embed `extract_code` **mentah** → distribusi input predictor beda train vs eval | `src/jepa_eval.py` | ⬜ Batch 2 |
+| A1 | `save_accum` non-atomik (crash → file terpotong → `load_accum` json.loads telanjang gagal di SETIAP resume) + merge `load_accum + verified` TANPA dedup (crash pasca-merge → resume mengulang ronde → winner terduplikasi diam-diam) | `src/run_round.py:82-86`, `:314`, `:70-80` | ✅ Batch 2 |
+| A2≡F1 | Training dilewati (verified kosong) → eval memuat **base model segar** dan dicatat sebagai hasil ronde r → gerbang collapse bandingkan base vs adapter prev → **COLLAPSE_WARNING palsu → loop berhenti permanen** | `src/run_round.py:320-337`, `:345`, `:448-455` | ✅ Batch 2 |
+| A3 | `save_pretrained` multi-file non-atomik + `detect_start_round` hanya cek `adapter_model.safetensors` → direktori adapter parsial dianggap utuh; backup meng-upload folder parsial | `src/train_rft.py:167`; `src/sync.py:388-397` | ✅ Batch 2 |
+| C4 | Restore gagal **diam-diam** (return False diabaikan; hanya exception yang dicatat) → mulai ronde 1 → `backup_checkpoints` overwrite TANPA syarat di HF/Drive → state remote sehat hilang dari pandangan (recoverable dari riwayat HF, tapi senyap) | `src/sync.py:379-381`; `src/run_round.py:433-437` | ✅ Batch 2 |
+| F2≡P2 | `--fresh` menghapus checkpoints tapi TIDAK menyentuh `runs/` → `families_dead` bisa mewarisi riwayat lama (jalur nyata: crash setelah training sebelum tulis `ronde-{r}.json` + resume `--start-round r+1` → file lama `round r < r+1`, sig sama, terbaca);plus `--fresh` **diam-dima menimpa** `ronde-*.json` lama. Preseden: arsip manual `de792cf` sebelum run fresh 19 Des | `src/run_round.py:147-182`, `:423-428` | ✅ Batch 2 |
+| M4 | `--fresh` ikut menghapus `candidates_accum.jsonl` (bahan latih JEPA-T2, ±0,4 MB/ronde) tanpa peringatan (backup HF ada, tapi senyap) | `src/run_round.py:425` | ✅ Batch 2 |
+| P3 | **Mismatch `norm_code`:** jalur latih embed `norm_code(code)` (`run_round.py:294` → `train_jepa.py:74`), tapi `jepa_eval.py:75-85` embed `extract_code` **mentah** → distribusi input predictor beda train vs eval | `src/jepa_eval.py` | ✅ Batch 2 |
 
 **Fix Batch 2:** `save_accum` atomik (`.tmp`+`os.replace`, pola `save_candidates`) + `load_accum` recovery per-baris dengan warning + dedup merge key `(instance_id, solution)` (A1); eval pakai adapter round terakhir yang ADA saat training dilewati + flag `no_new_data` + gerbang collapse hanya aktif bila ronde ini training (A2/F1); simpan adapter via `.partial`→rename + `detect_start_round` wajib `adapter_config.json` DAN `adapter_model.safetensors` (A3); `restore_checkpoints` return tri-state (`restored/local/empty/failed`) + `run_round` skip backup remote bila `failed` (warning keras) + warning overwrite di `--fresh` (C4); `--fresh` auto-arsip `runs/ronde-*.json` + `log.md` → `runs/archive/fresh-<ts>/` + warning candidates_accum (F2/M4); `verifier.norm_code` dipakai jepa_eval sebelum embed (P3 — `norm_code` dipindah ke `verifier.py` agar tanpa rantai import berat).
+
+**Verifikasi Batch 2 (2026-12-21):** `py_compile` 5 file OK; uji logika A1 via AST-extract `load_accum`/`save_accum` (tanpa torch): 4/4 lulus — roundtrip + tanpa `.tmp` tersisa, baris korup di-skip dengan warning (valid tetap utuh), file tak ada → `[]`, save menimpa bersih. Pemanggil `restore_checkpoints` lain (`run_jepa.py:93`, `notebooks/phase0_5.ipynb` sel 7) mengabaikan return → tri-state aman. Smoke run di Colab masih dibutuhkan untuk jalur GPU/sync sungguhan.
 
 ### Major — Batch 3: Spec + metadata (sebelum korpus tumbuh)
 
@@ -104,7 +106,7 @@ Uji fungsional eksternal menguji **jalur jujur** (kode salah → ditolak; infini
 | Batch | Isi | Verifikasi | Status |
 |-------|-----|------------|--------|
 | 1 | Keamanan verifier (C1-C3, M2, Cm1-Cm5) — `src/verifier.py` saja | uji lokal murni-Python (tanpa torch): pass/wrong/tamper-stdout/env-bocor/suite-kosong/timeout-killpg/strict-tipe | ✅ 18/18 uji lokal lulus |
-| 2 | Ketahanan + konsistensi (A1, A2/F1, A3, C4, F2/M4, P3) | `py_compile` semua + uji纯 logika yang bisa dijalankan lokal; smoke run di Colab | ⬜ |
+| 2 | Ketahanan + konsistensi (A1, A2/F1, A3, C4, F2/M4, P3) | `py_compile` semua + uji纯 logika yang bisa dijalankan lokal; smoke run di Colab | ✅ |
 | 3 | Spec + metadata (E1–E4; P5 menunggu keputusan pemilik) + `model_tag`/`families_sig` di record kandidat | review teks spec; smoke untuk field baru | ⬜ |
 | 4 | Higiene + minor (P4, M3, M5, M6, M8, F-A guard, B1–B5, D1–D3, F1/F3/F5, C-misc) | py_compile + jalankan test | ⬜ |
 

@@ -304,26 +304,29 @@ def backup_jepa(ckpt_dir, cfg, log=print):
 def restore_checkpoints(ckpt_dir, cfg, log=print):
     """Pulihkan state training dari backend bila lokal kosong (Colab reset).
 
-    Return True bila ada state yang dipulihkan. Tidak menimpa state lokal
-    yang sudah ada (lanjutan dalam sesi yang sama).
+    Return TRI-STATE (C4): "restored" = state dipulihkan; "local" = lokal sudah
+    punya state (tidak perlu restore); "empty" = backend terjangkau tapi kosong
+    (mulai ronde 1 sah); "failed" = backend tak terjangkau/error — state remote
+    TIDAK diketahui, pemanggil harus skip backup remote agar tidak menimpa
+    riwayat yang mungkin masih sehat. Tidak menimpa state lokal yang ada.
     """
     accum = os.path.join(ckpt_dir, "dataset_accum.jsonl")
     if os.path.exists(accum):
-        return False  # lokal sudah punya state — jangan ditimpa
+        return "local"  # lokal sudah punya state — jangan ditimpa
     backend = _backend(cfg, log)
     if backend is None:
         log("⚠️ backend checkpoint TIDAK tersedia — training mulai dari ronde 1 "
             "TANPA state lama (Colab reset = ngulang dari awal).")
         log("   Solusi: set HF_TOKEN (Colab: Runtime > Secrets > nama 'HF_TOKEN'), "
             "atau pakai backend 'drive' + mount Google Drive.")
-        return False
+        return "failed"  # C4: remote mungkin tetap berisi state — jangan ditimpa
     try:
         if backend == "drive":
             root = _drive_root(cfg)
             if not os.path.isdir(root):
                 log(f"⚠️ Drive ter-mount tapi folder checkpoint tidak ada ({root}) "
                     "— mulai dari ronde 1.")
-                return False
+                return "empty"
             src_accum = os.path.join(root, "dataset_accum.jsonl")
             restored = False
             if os.path.exists(src_accum):
@@ -350,9 +353,9 @@ def restore_checkpoints(ckpt_dir, cfg, log=print):
                 restored = True
             if restored:
                 log(f"♻️ checkpoint dipulihkan dari Google Drive ({root})")
-            else:
-                log(f"⚠️ folder Drive {root} kosong — mulai dari ronde 1.")
-            return restored
+                return "restored"
+            log(f"⚠️ folder Drive {root} kosong — mulai dari ronde 1.")
+            return "empty"
         else:  # hf
             from huggingface_hub import snapshot_download
             repo = _hf_repo(cfg)
@@ -372,13 +375,13 @@ def restore_checkpoints(ckpt_dir, cfg, log=print):
                               local_dir=ckpt_dir, token=tok)
             if os.path.exists(accum):
                 log(f"♻️ checkpoint dipulihkan dari Hugging Face Hub ({repo})")
-                return True
+                return "restored"
             log(f"⚠️ repo HF {repo} tidak berisi checkpoint (pattern {patterns}) "
                 "— mulai dari ronde 1.")
-            return False
+            return "empty"
     except Exception as e:
         log(f"⚠️ restore checkpoint gagal (lanjut tanpa state lama): {e}")
-        return False
+        return "failed"  # C4: remote tidak diketahui — pemanggil skip backup remote
 
 
 # ---------------------------------------------------------------------------
@@ -391,7 +394,10 @@ def detect_start_round(ckpt_dir, log=print):
     if os.path.isdir(ckpt_dir):
         for name in os.listdir(ckpt_dir):
             m = re.fullmatch(r"round-(\d+)", name)
-            if m and os.path.isfile(os.path.join(ckpt_dir, name,
-                                                 "adapter_model.safetensors")):
+            # A3: kedua file wajib ada — direktori berisi config saja (crash di
+            # tengah save_pretrained) bukan adapter utuh; backup/parsial tidak valid.
+            if m and os.path.isfile(os.path.join(ckpt_dir, name, "adapter_config.json")) \
+                    and os.path.isfile(os.path.join(ckpt_dir, name,
+                                                    "adapter_model.safetensors")):
                 best = max(best, int(m.group(1)))
     return best + 1
