@@ -50,6 +50,8 @@
 
 **Verifikasi Batch 2 (2026-12-21):** `py_compile` 5 file OK; uji logika A1 via AST-extract `load_accum`/`save_accum` (tanpa torch): 4/4 lulus — roundtrip + tanpa `.tmp` tersisa, baris korup di-skip dengan warning (valid tetap utuh), file tak ada → `[]`, save menimpa bersih. Pemanggil `restore_checkpoints` lain (`run_jepa.py:93`, `notebooks/phase0_5.ipynb` sel 7) mengabaikan return → tri-state aman. Smoke run di Colab masih dibutuhkan untuk jalur GPU/sync sungguhan.
 
+**Verifikasi Batch 4 (2026-12-21):** `py_compile` semua src OK; `unittest discover tests/` hijau (15 uji `jepa_metrics` + 3 uji guard FAMILIES — murni Python tanpa torch, juga jalan di CI GitHub Actions `.github/workflows/ci.yml`); `requirements.txt` ditulis; notebook `phase0_5.ipynb` D1/D2/D3 difix + `ast.parse` semua code cell OK; `logs/` dihapus dari git; `runs/jepa-smoke.json` dihapus; entri `.gitignore` ganda dihapus; tag anotasi `round-11-heldout` → `61f4eb3`; dokumen (README / fase0-hasil / spec / learnability) diperbarui & diregenerasi ke 11 ronde & 1743 solusi. **Sisa P4:** LICENSE menunggu pilihan pemilik (MIT / Apache-2.0 / dll).
+
 ### Major — Batch 3: Spec + metadata (sebelum korpus tumbuh)
 
 | ID | Temuan | Lokasi | Status |
@@ -64,24 +66,24 @@
 
 | ID | Temuan | Status |
 |----|--------|--------|
-| P4 | LICENSE, `requirements.txt`, unit test jepa_metrics yang di-commit (`tests/`), CI lint+test ringan | ⬜ |
-| M3 | Smoke JEPA tulis `runs/jepa-smoke.json` (runs riil, ikut ter-commit) padahal predictor smoke sudah dipisah `checkpoints_smoke` — inkonsisten konvensi `runs_smoke` | ⬜ |
-| M5 | `git tag` = 0; strategi tag `round-N-heldout` terdokumentasi tapi tak pernah dipraktikkan | ⬜ |
-| M6 | Folder `logs/` vestigial (hanya `.gitkeep`); entri `checkpoints/` ganda di `.gitignore` (baris 2 vs 23-24, negasi mati) | ⬜ |
+| P4 | LICENSE, `requirements.txt`, unit test jepa_metrics yang di-commit (`tests/`), CI lint+test ringan | ✅ (selain LICENSE — menunggu pilihan pemilik) |
+| M3 | Smoke JEPA tulis `runs/jepa-smoke.json` (runs riil, ikut ter-commit) padahal predictor smoke sudah dipisah `checkpoints_smoke` — inkonsisten konvensi `runs_smoke` | ✅ |
+| M5 | `git tag` = 0; strategi tag `round-N-heldout` terdokumentasi tapi tak pernah dipraktikkan | ✅ |
+| M6 | Folder `logs/` vestigial (hanya `.gitkeep`); entri `checkpoints/` ganda di `.gitignore` (baris 2 vs 23-24, negasi mati) | ✅ |
 | M7 | Timestamp commit campur UTC (Colab) / WIB (lokal) — kosmetik | ⬜ |
-| M8 | `per_fam` floor→min-1: `tasks_per_round < 20` tetap ≥20 tugas/ronde — aman tapi mengejutkan; dokumentasikan | ⬜ |
-| F-A | Guard urutan `FAMILIES` append-only (snapshot nama yang di-commit + assert/CI). **PENTING: JANGAN re-seed per-keluarga** — mengubah kolam eval beku seed-777 dan memutus komparabilitas ronde 1–11 + run JEPA | ⬜ |
-| B1 | `train_jepa.py:30` `load_accum` tanpa `encoding="utf-8"` (fix e7bcfa9 tak menyentuh file ini) | ⬜ |
-| B2 | `save_predictor` crash bila path tanpa komponen direktori | ⬜ |
-| B3 | Split berisi 1 item → predictor "terlatih" palsu diam-diam (guard hanya menangkap split kosong) | ⬜ |
-| B4/B5 | Docstring `resolve_adapter` ("path adapter" padahal direktori) & `vicreg_loss` ("gamma per-dim" padahal skalar) | ⬜ |
-| D1 | `phase0_5.ipynb` cell 13 baca `family_probe` di level salah (data di `eval.family_probe`) → probe tidak pernah tercetak + sel troubleshooting menyalahkan gejala | ⬜ |
-| D2 | Cell clone notebook dijalankan ulang di sesi sama → nested clone di dalam repo | ⬜ |
-| D3 | `HF_HOME` diset setelah `import transformers` (minor, negligible) | ⬜ |
-| F1 | `runs/fase0-hasil.md:44` "caesar mati 0-pass 20 ronde" → seharusnya 10 ronde (verifikasi `git show` batch-3) | ⬜ |
-| F3 | `jepa_eval.py:212` note hardcode "20 keluarga" padahal smoke 8 | ⬜ |
-| F5 | Dokumen stale pasca ronde 11 (README "10 ronde"/"30 ronde", fase0-hasil, learnability, spec:60 "1.567 baris") | ⬜ |
-| C-misc | `ZDME_HF_REPO` env diabaikan diam-diam (config selalu menang); `latest` backend drive ditulis tak pernah dibaca; guard restore hanya `dataset_accum` (candidates hilang → restore skip); returncode `git commit` tak dicek | ⬜ |
+| M8 | `per_fam` floor→min-1: `tasks_per_round < 20` tetap ≥20 tugas/ronde — aman tapi mengejutkan; dokumentasikan | ✅ |
+| F-A | Guard urutan `FAMILIES` append-only (snapshot nama yang di-commit + assert/CI). **PENTING: JANGAN re-seed per-keluarga** — mengubah kolam eval beku seed-777 dan memutus komparabilitas ronde 1–11 + run JEPA | ✅ |
+| B1 | `train_jepa.py:30` `load_accum` tanpa `encoding="utf-8"` (fix e7bcfa9 tak menyentuh file ini) | ✅ |
+| B2 | `save_predictor` crash bila path tanpa komponen direktori | ✅ |
+| B3 | Split berisi 1 item → predictor "terlatih" palsu diam-diam (guard hanya menangkap split kosong) | ✅ |
+| B4/B5 | Docstring `resolve_adapter` ("path adapter" padahal direktori) & `vicreg_loss` ("gamma per-dim" padahal skalar) | ✅ |
+| D1 | `phase0_5.ipynb` cell 13 baca `family_probe` di level salah (data di `eval.family_probe`) → probe tidak pernah tercetak + sel troubleshooting menyalahkan gejala | ✅ |
+| D2 | Cell clone notebook dijalankan ulang di sesi sama → nested clone di dalam repo | ✅ |
+| D3 | `HF_HOME` diset setelah `import transformers` (minor, negligible) | ✅ |
+| F1 | `runs/fase0-hasil.md:44` "caesar mati 0-pass 20 ronde" → seharusnya 10 ronde (verifikasi `git show` batch-3) | ✅ |
+| F3 | `jepa_eval.py:212` note hardcode "20 keluarga" padahal smoke 8 | ✅ |
+| F5 | Dokumen stale pasca ronde 11 (README "10 ronde"/"30 ronde", fase0-hasil, learnability, spec:60 "1.567 baris") | ✅ |
+| C-misc | `ZDME_HF_REPO` env diabaikan diam-diam (config selalu menang); `latest` backend drive ditulis tak pernah dibaca; guard restore hanya `dataset_accum` (candidates hilang → restore skip); returncode `git commit` tak dicek | ✅ |
 
 ---
 
@@ -109,8 +111,8 @@ Uji fungsional eksternal menguji **jalur jujur** (kode salah → ditolak; infini
 |-------|-----|------------|--------|
 | 1 | Keamanan verifier (C1-C3, M2, Cm1-Cm5) — `src/verifier.py` saja | uji lokal murni-Python (tanpa torch): pass/wrong/tamper-stdout/env-bocor/suite-kosong/timeout-killpg/strict-tipe | ✅ 18/18 uji lokal lulus |
 | 2 | Ketahanan + konsistensi (A1, A2/F1, A3, C4, F2/M4, P3) | `py_compile` semua + uji纯 logika yang bisa dijalankan lokal; smoke run di Colab | ✅ |
-| 3 | Spec + metadata (E1–E4; P5 menunggu keputusan pemilik) + `model_tag`/`families_sig` di record kandidat | review teks spec; smoke untuk field baru | ⬜ |
-| 4 | Higiene + minor (P4, M3, M5, M6, M8, F-A guard, B1–B5, D1–D3, F1/F3/F5, C-misc) | py_compile + jalankan test | ⬜ |
+| 3 | Spec + metadata (E1–E4; P5 menunggu keputusan pemilik) + `model_tag`/`families_sig` di record kandidat | review teks spec; smoke untuk field baru | ✅ b552228 |
+| 4 | Higiene + minor (P4, M3, M5, M6, M8, F-A guard, B1–B5, D1–D3, F1/F3/F5, C-misc) | py_compile + jalankan test | ✅ (LICENSE menunggu pemilik) |
 
 Setiap batch = satu commit (prefiks `fix(...)`/`docs:`/`chore:`) + push; dokumen ini diperbarui statusnya per batch.
 

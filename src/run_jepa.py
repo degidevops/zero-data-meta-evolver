@@ -42,14 +42,16 @@ def load_config(path):
 
 def resolve_adapter(ckpt_dir, mode, log=print):
     """mode 'auto' -> round-* terbaru dengan adapter; None/'off' -> base;
-    string lain -> path adapter (dipakai bila ada)."""
+    string lain -> DIREKTORI adapter (dipakai bila adapter_model.safetensors
+    ada; jika tidak -> warning + base)."""
     if not mode or mode == "off":
         return None
     if mode != "auto":
         if os.path.isdir(mode) and os.path.exists(
                 os.path.join(mode, "adapter_model.safetensors")):
             return mode
-        log(f"⚠️ adapter path '{mode}' tidak ditemukan — pakai base model")
+        log(f"⚠️ direktori adapter '{mode}' tidak valid "
+            "(adapter_model.safetensors tidak ada) — pakai base model")
         return None
     best, best_r = None, -1
     for p in glob.glob(os.path.join(ckpt_dir, "round-*")):
@@ -107,7 +109,10 @@ def main():
         cfg["eval"]["max_tasks"] = 8
 
     ckpt = os.path.join(ROOT, cfg["data"].get("output_dir", "checkpoints"))
-    runs_dir = os.path.join(ROOT, cfg["data"].get("runs_dir", "runs"))
+    # M3: artefak smoke ke runs_smoke/ (gitignored) — konsisten konvensi
+    # checkpoints_smoke; runs/ riil tidak tercemar file smoke.
+    runs_dir = os.path.join(ROOT, "runs_smoke" if args.smoke else
+                            cfg["data"].get("runs_dir", "runs"))
     os.makedirs(runs_dir, exist_ok=True)
     jc, ecfg = cfg["jepa"], cfg["eval"]
 

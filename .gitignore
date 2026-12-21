@@ -20,8 +20,6 @@ __pycache__/
 # OS
 .DS_Store
 *.tmp
-checkpoints/*
-!checkpoints/.gitkeep
 
 # artefak runtime agent/audit (role swarm, log worker, scratch) — bukan state proyek
 .pi/

@@ -107,7 +107,11 @@ def git_sync_logs(d, cfg, log=print, msg=None):
                 p1 = (d.get("eval") or {}).get("pass@1")
                 msg = (f"run: ronde {d.get('round')} auto-sync — "
                        f"pass@1 {p1 if p1 is not None else '-'} ({d.get('status', '?')})")
-            _git("commit", "-m", msg)
+            pc = _git("commit", "-m", msg)
+            if pc.returncode != 0:  # C-misc: dulu returncode commit diabaikan
+                log("⚠️ sync log: git commit gagal — "
+                    + _redact((pc.stderr or "").strip(), token)[:200])
+                return False
 
         # Sinkronkan dulu (ronde sebelumnya / commit manual lain), baru push.
         p = _git("pull", "--rebase", url, branch)
@@ -143,7 +147,9 @@ def _drive_mounted():
 
 
 def _hf_repo(cfg):
-    return _sync_cfg(cfg).get("hf_repo") or os.environ.get("ZDME_HF_REPO") or ""
+    # Env override config (sesuai docstring modul) — pindah repo ad-hoc
+    # tanpa edit config; config jadi default bila env tidak di-set.
+    return os.environ.get("ZDME_HF_REPO") or _sync_cfg(cfg).get("hf_repo") or ""
 
 
 def _hf_token():
@@ -236,6 +242,8 @@ def backup_checkpoints(ckpt_dir, r, cfg, log=print):
             if os.path.isdir(rd):
                 shutil.copytree(rd, os.path.join(root, f"round-{r}"),
                                 dirs_exist_ok=True)
+            # Pointer informatif: restore HF membacanya (mempersempit pattern);
+            # restore Drive menyalin semua direktori round-* apa adanya.
             with open(os.path.join(root, "latest"), "w") as f:
                 f.write(str(r))
         else:  # hf
@@ -311,7 +319,15 @@ def restore_checkpoints(ckpt_dir, cfg, log=print):
     riwayat yang mungkin masih sehat. Tidak menimpa state lokal yang ada.
     """
     accum = os.path.join(ckpt_dir, "dataset_accum.jsonl")
+    cand = os.path.join(ckpt_dir, "candidates_accum.jsonl")
     if os.path.exists(accum):
+        # C-misc: guard dulu hanya accum — candidates_accum yang hilang membuat
+        # restore ter-skip diam-diam (bahan JEPA-T2 tidak lengkap).
+        if not os.path.exists(cand):
+            log("⚠️ dataset_accum ada lokal tapi candidates_accum.jsonl HILANG — "
+                "bahan JEPA-T2 tidak lengkap. Restore otomatis dilewati (state "
+                "lokal tidak ditimpa); hapus state lokal yang tak lengkap atau "
+                "pulihkan manual dari backend bila perlu.")
         return "local"  # lokal sudah punya state — jangan ditimpa
     backend = _backend(cfg, log)
     if backend is None:

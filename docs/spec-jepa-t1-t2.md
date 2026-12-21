@@ -57,7 +57,7 @@ Semua 11 ID di §11 dokumen **valid** dan cocok dengan judul paper. Status angka
 
 | File | Isi | Peran |
 |---|---|---|
-| `checkpoints/dataset_accum.jsonl` | Winner saja: `{family, instance_id, prompt, solution, round}`. Lokal (stale 18 Des): 1.024 baris / 300 tugas unik. HF (run fresh r10): 1.567 baris | Pasangan view T1 + kelas positif T2 |
+| `checkpoints/dataset_accum.jsonl` | Winner saja: `{family, instance_id, prompt, solution, round}`. Lokal (stale 18 Des): 1.024 baris / 300 tugas unik. HF (run fresh r11): 1.743 baris | Pasangan view T1 + kelas positif T2 |
 | `checkpoints/candidates_accum.jsonl` | SEMUA kandidat + verdict (sejak `e7bcfa9`): `{round, family, instance_id, prompt, code, passed, n_passed, total, error}`. Smoke: 400 baris (235 lulus/165 gagal). Run riil ronde 11 (commit 61f4eb3, 2026-12-19): 240 baris / 60 tugas — **terukur 238 lulus / 2 gagal (0,8% negatif, keduanya keluarga `is_prime`)** | Bahan latih & evaluasi T2 (satu-satunya sumber kelas negatif) |
 | `runs/ronde-N.json` | Metadata per ronde (pass rate sampling, loss, eval) | Konteks; `sampling.candidates_logged` |
 

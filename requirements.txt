@@ -1,0 +1,16 @@
+# Zero-Data Meta-Evolver — dependensi runtime.
+#
+# Image Colab/Kaggle umumnya sudah memenuhi ini (cell notebook hanya
+# upgrade transformers). Floor konservatif, bukan pin — proyek berjalan
+# di atas torch bawaan platform (JANGAN install ulang torch di notebook).
+
+torch>=2.1
+
+# Qwen3 (chat template + arsitektur) butuh >= 4.51 — di-assert notebook.
+transformers>=4.51
+
+# LoRA (RFT + JEPA adapter).
+peft>=0.10
+
+# Backend sync checkpoint (HF Hub) — dipakai src/sync.py.
+huggingface_hub>=0.20

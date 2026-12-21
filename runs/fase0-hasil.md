@@ -34,15 +34,21 @@ Kriteria (roadmap): *skor held-out naik antar ronde tanpa collapse.*
 > software, ~4x lebih lambat dari fp16 — Turing tanpa tensor core bf16); fixed di
 > `src/model_io.py` (cek compute capability). Analisis per keluarga:
 > **`runs/learnability-fase0.md`**.
+>
+> **Ronde 11 (2026-12-19 21:14 UTC, commit `61f4eb3`):** ronde pertama pasca-fix
+> `model_io.resolve_dtype` — training `torch.float16` native di T4 (bukan bf16
+> emulasi), durasi 1618 dtk; eval pass@1 & pass@4 tetap **1.000**. Ronde pertama
+> dengan `candidates_logged` (240 kandidat: 238 lulus / 2 gagal — panen negatif
+> pertama untuk JEPA-T2); data akum **1743**.
 
-## Riwayat batch (total 30 ronde, 4 batch, loop tak pernah collapse)
+## Riwayat batch (total 31 ronde, 4 batch, loop tak pernah collapse)
 
 | Batch | Tanggal | Ronde | Hasil | Catatan |
 |---|---|---|---|---|
 | 1 | 2026-12-18 | 5 | 0.967 → 0.767 | awal; 30 tugas/ronde, masih noisy |
 | 2 | 2026-12-18 | 5 | 1.000 semua ronde | 60 tugas/ronde |
-| 3 | 2026-12-18 | 10 | 0.808 → 0.95 plateau | menemukan kasus `caesar_cipher` mati (0-pass 20 ronde) |
-| fresh | 2026-12-19 | 10 | 0.915 → 1.000 (dip 0.970 = noise; 1.000 bertahan 5 ronde) | setelah 3 perbaikan di bawah; ronde 6–10 = perpanjangan hari yang sama |
+| 3 | 2026-12-18 | 10 | 0.808 → 0.95 plateau | menemukan kasus `caesar_cipher` mati (0-pass 10 ronde) |
+| fresh | 2026-12-19 | 11 | 0.915 → 1.000 (dip 0.970 = noise; 1.000 bertahan 6 ronde) | setelah 3 perbaikan di bawah; ronde 6–10 = perpanjangan hari yang sama; ronde 11 = verifikasi fp16 + log kandidat pertama |
 
 **Kasus caesar_cipher → 3 perbaikan** (commit `0bb6690`):
 1. Contoh `caesar_cipher` diperbaiki (3 contoh termasuk case + non-huruf + wrap k>26) — keluarga mati karena example args-nya tidak konsisten dengan referensi.
@@ -53,7 +59,7 @@ Verifikasi fix: caesar di run fresh lolos 1/3 (ronde 1) lalu **3/3 semua ronde b
 
 ## Yang terbukti di Fase 0
 
-1. **Loop zero-data end-to-end**: seluruh 1567 solusi training run fresh (10 ronde) adalah solusi yang terverifikasi sendiri (verifier = eksekusi sandbox, reward biner); nol data eksternal.
+1. **Loop zero-data end-to-end**: seluruh 1743 solusi training run fresh (11 ronde) adalah solusi yang terverifikasi sendiri (verifier = eksekusi sandbox, reward biner); nol data eksternal.
 2. **Peningkatan held-out tanpa collapse**: 0.915 → 1.000 dalam 4 ronde training; Qwen3-0.6B + RFT/LoRA di T4 gratis.
 3. **Infrastruktur produksi**: auto-sync log (GitHub) + checkpoint (HF Hub `degimaru/zdme-checkpoints`) per ronde, auto-resume setelah reset sesi, smoke test, notebook dual-platform (Colab/Kaggle), gerbang collapse + dead-family.
 

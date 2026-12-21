@@ -27,7 +27,7 @@ def load_accum(path):
     if not os.path.exists(path):
         return []
     out = []
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:  # B1: konsisten e7bcfa9
         for line in f:
             line = line.strip()
             if line:
@@ -110,8 +110,11 @@ def split_holdout(items, frac=0.2, seed=42):
 
 def train_predictor(items_tr, jc, seed=42, device=None, log=print):
     """Latih predictor cosine + lambda*VICReg. Return (predictor, info)."""
-    if not items_tr:
-        raise SystemExit("Split latih kosong — dataset_accum terlalu kecil/ tidak stratified. "
+    if len(items_tr) < 2:
+        # B3: 1 item = predictor "terlatih" palsu diam-diam (holdout loss tanpa
+        # arti, varians nol); guard lama hanya menangkap split kosong.
+        raise SystemExit(f"Split latih terlalu kecil (<2 item, dapat {len(items_tr)}) — "
+                         "dataset_accum terlalu kecil/ tidak stratified. "
                          "Periksa isi dataset_accum.jsonl.")
     torch.manual_seed(seed)
     dev = device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -177,7 +180,11 @@ def holdout_loss(predictor, items_ho):
 
 
 def save_predictor(predictor, path, meta=None):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    # B2: path tanpa komponen direktori (mis. "predictor.pt") -> dirname ""
+    # dulu crash di makedirs; buat direktori hanya bila ada.
+    d = os.path.dirname(path)
+    if d:
+        os.makedirs(d, exist_ok=True)
     torch.save({"state_dict": predictor.state_dict(),
                 "arch": predictor.arch,
                 "meta": meta or {}}, path)

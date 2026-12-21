@@ -212,4 +212,4 @@ def _lofo_family_probe(fam_stats, seed=42, steps=300, lr=0.05):
     per_fam = [{"family": f, "pass_rate": fpr, "oof_pred": round(p, 4)}
                for f, fpr, p in zip(fams, [f["pass_rate"] for f in fam_stats], oof)]
     return {"spearman": _r4(rho), "n_families": len(fams), "per_family": per_fam,
-            "note": "20 keluarga, prompt identik dalam keluarga — directional only"}
+            "note": f"{len(fams)} keluarga, prompt identik dalam keluarga — directional only"}

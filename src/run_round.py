@@ -237,6 +237,10 @@ def run_round(r, cfg, log=print, restore_failed=False):
     logf = lambda *a: log(f"[ronde {r}]", *a, flush=True)
 
     # --- 1. Kolam tugas ronde ini -----------------------------------------
+    # M8: floor 1 — bila tasks_per_round < jumlah keluarga (20), per_fam
+    # dibulatkan ke atas 1 sehingga total tugas per ronde bisa MELEBIHI nilai
+    # config (mis. config 10 -> 20 keluarga x 1 = 20 tugas). Disengaja: semua
+    # keluarga selalu terwakili.
     per_fam = max(1, cfg["tasks_per_round"] // len(taskgen.FAMILIES))
     tasks = taskgen.make_pool(per_fam, cfg["seeds"]["tasks_base"] + r,
                               f"train-r{r}")

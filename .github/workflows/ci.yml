@@ -1,0 +1,26 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  compile-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # Syntax check seluruh src TANPA install torch (py_compile tidak
+      # mengeksekusi import) — cepat dan bebas dependensi berat.
+      - name: py_compile (src/)
+        run: python -m py_compile src/*.py
+
+      # Unit test murni-Python: jepa_metrics (AUC/rerank/spearman) +
+      # guard append-only FAMILIES (F-A). Keduanya tanpa torch.
+      - name: unit tests (tests/)
+        run: python -m unittest discover -s tests -p "test_*.py" -v

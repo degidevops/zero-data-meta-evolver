@@ -98,9 +98,9 @@ def vicreg_loss(z, gamma, zeta=1.0):
     """Suku variance + covariance VICReg (Bardes et al. 2022) pada batch
     output predictor (B, D). Invariance-nya digantikan cosine_loss utama.
 
-    gamma: target std per-dim (adaptif dari skala target latih — lihat
-    train_jepa.py). Hinge relu(gamma - std) menekan prediksi yang mendatar
-    (collapse). zeta: bobot dekorasi-korelasi off-diagonal.
+    gamma: target std SKALAR (adaptif = RMS std per-dim target latih — lihat
+    train_jepa.py); relu(gamma - std) dihitung per-dim lalu di-mean — menekan
+    prediksi yang mendatar (collapse). zeta: bobot dekorasi-korelasi off-diagonal.
     """
     if z.shape[0] < 2:
         return z.new_zeros(())
