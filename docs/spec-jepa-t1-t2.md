@@ -1,6 +1,6 @@
 # Spesifikasi Implementasi JEPA-T1 + JEPA-T2
 
-**Status:** DRAFT v1 — 2026-12-20 — menunggu persetujuan user
+**Status:** APPROVED v1 — 2026-12-21 — keputusan user lengkap Q1–Q6 (lihat §11)
 **Dasar:** dokumen "Spesifikasi Desain: Model Ruang Laten Bersama (LLM + JEPA)" (§12.7: keluaran pertama = spesifikasi T1+T2) + kondisi repo `zero-data-meta-evolver` @ `e7bcfa9` (Fase 0 DITUTUP; logging kandidat `candidates_accum.jsonl` aktif) + hasil smoke test 5 ronde (2026-12-20: 400 kandidat, 235 lulus / 165 gagal, semua kriteria pipeline hijau, Python 3.13).
 
 **Aturan main dari dokumen (§12), dipatuhi spek ini:**
@@ -251,6 +251,8 @@ Urutan disarankan: T1 & T2 dulu (spek ini) → Fase 1 mengadopsi komponen yang L
 
 ## 9. Pertanyaan terbuka untuk user
 
+> **STATUS: SEMUA DIPUTUS (2026-12-21)** — keputusan final + implikasinya di §11. Pertanyaan di bawah dipertahankan sebagai rekam jejak.
+
 - **Q1 (view T1):** mulai dengan view primer (spec→solusi) saja, atau sekalian mode kedua (pasangan solusi-se-tugas, 1.236 pasangan tersedia)? Rekomendasi: primer dulu, sekunder sebagai ablation T4.
 - **Q2 (panjang ablation):** 5 ronde (hemat, sinyal zona belajar) atau 10 ronde (setara history)? Rekomendasi: 5 dulu.
 - **Q3 (harvest bootstrap):** jalankan sekarang (butuh run sampling-only di Colab, ±1–2 jam) atau tunggu akumulasi run fresh berikutnya? *(Data ronde 11 memperjelas: yield model jenuh hanya 0,8% — akumulasi run lanjutan bukan sumber negatif yang realistis; pilihan riil = ronde awal run fresh (±41% negatif di model dasar) atau harvest di tugas segar/sulit.)*
@@ -266,4 +268,27 @@ Urutan disarankan: T1 & T2 dulu (spek ini) → Fase 1 mengadopsi komponen yang L
 
 ---
 
-*Lahir dari: diskusi A/B (logging kandidat → smoke → spek), commit `e7bcfa9`, smoke test 2026-12-20, verifikasi arXiv 2026-12-20.*
+## 11. Keputusan user (2026-12-21) — spec DIKUNCI
+
+Semua pertanyaan §9 diputus user satu per satu; **semua sesuai rekomendasi**. Rekap + implikasi operensial:
+
+| Q | Keputusan | Implikasi untuk implementasi |
+|---|---|---|
+| **Q1** (view T1) | **View primer dulu** (spec→solusi) | View sekunder (1.236 pasangan solusi-se-tugas) = **ablation T4**. T1 wajib: hanya view primer (§3.2). Mekanik = perpanjangan Fase 0.5. |
+| **Q2** (panjang ablation) | **5 ronde dulu** | §4.7: 6 run × 5 ronde × ~25 mnt ≈ 7,5–10 jam GPU. Perpanjang ke 10 **hanya jika** Arm B promise di ≥2 seed. |
+| **Q3** (sumber negatif T2) | **(a) Run fresh ronde 1→5** | Negatif kaya (~41%, zona belajar) dipanen **gratis** via logging `candidates_accum.jsonl`. **Harvest bootstrap (§3.3) = CADANGAN**, bukan primer. Koherensi §3.4 single-generasi: pilih adapter dominan ATAU rekali-brasi T2 per generasi (router always matches active adapter). |
+| **Q4** (target encoder) | **stop-grad dulu** | §4.2: z_B = `detach()` dari forward backbone yang sama (tanpa salinan model kedua, aman T4). **EMA = ablation** bila monitor std (§4.3) menunjukkan kolaps/oscilasi. |
+| **Q5** (gate T2) | **Setujui §5.5 apa adanya** | AUC ≥ 0.85 · ECE ≤ 0.05 (setelah temperature scaling) · hemat ≥ 30% sandbox @ recall(pass) ≥ 0.99 · guard pass@1 kolam beku tak turun. **Pra-registrasi = kunci anti-HARKing**; angka TIDAK boleh dilonggarkan setelah lihat hasil. |
+| **Q6** (integrasi Fase 1) | **T1/T2 berdiri dulu** | §6: Fase 1 **mengadopsi komponen yang LULUS gate** saja. Tidak ada suntikan Fase 1 sekarang; scope T1/T2 tetap bersih dengan gate & aturan keputusan sendiri. |
+
+**Konsekuensi urutan kerja (§8 diperbarui):**
+1. **Run fresh ronde 1→5** (Colab, ~2 jam) — sekaligus (i) Harvest negatif T2 yang kaya (Q3-a) dan (ii) kontrol Arm A untuk ablation T1. Logging kandidat sudah aktif → negatif terpanen otomatis.
+2. **Implementasi T1** (tanpa GPU): `src/jepa_t1.py` + subclass `train_rft.py` + `src/probe_fresh.py` + unit test CPU → smoke Colab → ablation 3 seed × 2 arm × 5 ronde (Q2).
+3. **T2** setelah gate data §3.3 terpenuhi dari run fresh: `train_t2.py`/`t2_eval.py`/`run_t2.py` → LOFO eval → sweep router → gate §5.5 (Q5).
+4. **Fase 1** mengadopsi komponen lulus gate (Q6) — keputusan terpisah nanti.
+
+**Status spec: APPROVED.** Tidak ada pertanyaan terbuka yang blockers implementasi.
+
+---
+
+*Lahir dari: diskusi A/B (logging kandidat → smoke → spek), commit `e7bcfa9`, smoke test 2026-12-20, verifikasi arXiv 2026-12-20. Keputusan user 2026-12-21 (§11).*
