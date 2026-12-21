@@ -19,15 +19,15 @@
 
 | ID | Temuan | Bukti | Status |
 |----|--------|-------|--------|
-| C1 | PASS palsu via tulis-uang `cases.json`: runner `exec_module` kode solusi SEBELUM membaca cases.json; kedua file di direktori sama yang writable | Empiris: `solve(x): return x` (expected asli 999/1000) → passed=True 2/2 | ⬜ Batch 1 |
-| C2 | Verdict dipalsukan stdout: parser mengambil baris JSON apa pun dari stdout TANPA cek returncode; solusi cetak JSON palsu + `os._exit(0)` saat import → lolos | Empiris: 2/2 "passed" pdhl kedua test asli gagal | ⬜ Batch 1 |
-| C3 | Subprocess mewarisi SEMUA env: `GITHUB_TOKEN`/`HF_TOKEN` (di-set notebook) terbaca kode solusi dalam 1 baris; plus jaringan penuh, tulis file di mana pun | Empiris (secret palsu): nilai env & file absolut terbaca/dikembalikan solusi | ⬜ Batch 1 |
-| M2* | Strict-tipe satu arah: `expected bool` wajib `got bool`, tapi `expected=1` lolos terhadap `got=True` (`True == 1`) | Kode `verifier.py` RUNNER_SRC; *mengoreksi klaim "Sehat" audit internal sebelumnya* | ⬜ Batch 1 |
-| Cm1 | Cucu proses (fork solusi) selamat dari kill timeout — `subprocess.run` hanya membunuh anak langsung | Empiris: `sleep(8)` yang di-spawn hidup 2 dtk setelah parent dibunuh | ⬜ Batch 1 |
-| Cm2 | Test-suite kosong → `0 == 0` → passed otomatis | Analisis kode | ⬜ Batch 1 |
-| Cm3 | `except SyntaxError` saja pada `compile()`: null bytes → `ValueError` di Python <3.14 (Colab lama) tak tertangkap → crash ronde | SUSPECTED (tergantung versi Python) | ⬜ Batch 1 |
-| Cm4 | Penulisan file temp verifier tanpa `encoding="utf-8"` (inkonsisten disiplin e7bcfa9) | Kode | ⬜ Batch 1 |
-| Cm5 | Stdout runner tanpa batas (print-loop patologis) — RLIMIT_AS hanya mode `full` | Kode | ⬜ Batch 1 |
+| C1 | PASS palsu via tulis-uang `cases.json`: runner `exec_module` kode solusi SEBELUM membaca cases.json; kedua file di direktori sama yang writable | Empiris: `solve(x): return x` (expected asli 999/1000) → passed=True 2/2 | ✅ fix(verifier) 2026-12-21 |
+| C2 | Verdict dipalsukan stdout: parser mengambil baris JSON apa pun dari stdout TANPA cek returncode; solusi cetak JSON palsu + `os._exit(0)` saat import → lolos | Empiris: 2/2 "passed" pdhl kedua test asli gagal | ✅ fix(verifier) 2026-12-21 |
+| C3 | Subprocess mewarisi SEMUA env: `GITHUB_TOKEN`/`HF_TOKEN` (di-set notebook) terbaca kode solusi dalam 1 baris; plus jaringan penuh, tulis file di mana pun | Empiris (secret palsu): nilai env & file absolut terbaca/dikembalikan solusi | ✅ fix(verifier) 2026-12-21 |
+| M2* | Strict-tipe satu arah: `expected bool` wajib `got bool`, tapi `expected=1` lolos terhadap `got=True` (`True == 1`) | Kode `verifier.py` RUNNER_SRC; *mengoreksi klaim "Sehat" audit internal sebelumnya* | ✅ fix(verifier) 2026-12-21 |
+| Cm1 | Cucu proses (fork solusi) selamat dari kill timeout — `subprocess.run` hanya membunuh anak langsung | Empiris: `sleep(8)` yang di-spawn hidup 2 dtk setelah parent dibunuh | ✅ fix(verifier) 2026-12-21 |
+| Cm2 | Test-suite kosong → `0 == 0` → passed otomatis | Analisis kode | ✅ fix(verifier) 2026-12-21 |
+| Cm3 | `except SyntaxError` saja pada `compile()`: null bytes → `ValueError` di Python <3.14 (Colab lama) tak tertangkap → crash ronde | SUSPECTED (tergantung versi Python) | ✅ fix(verifier) 2026-12-21 |
+| Cm4 | Penulisan file temp verifier tanpa `encoding="utf-8"` (inkonsisten disiplin e7bcfa9) | Kode | ✅ fix(verifier) 2026-12-21 |
+| Cm5 | Stdout runner tanpa batas (print-loop patologis) — RLIMIT_AS hanya mode `full` | Kode | ✅ fix(verifier) 2026-12-21 |
 
 **Fix Batch 1 (semua di `src/verifier.py`):** hidden tests dikirim via **STDIN** dan dimuat runner SEBELUM `exec_module` (cases.json tidak pernah menyentuh disk → C1 mati struktural; solusi tak bisa membaca expected dari disk karena stdin sudah dikuras sebelum exec); gate `returncode == 0` + parse **hanya baris terakhir** + skema verdict ketat (C2); env minimal `PATH/HOME/LANG/TMPDIR/PYTHONIOENCODING` (C3); `RLIMIT_NPROC` + `start_new_session=True` + `os.killpg` saat timeout (Cm1); guard suite kosong (Cm2); `except (SyntaxError, ValueError)` (Cm3); encoding utf-8 (Cm4); cap stdout 1 MB (Cm5); strict-tipe dua arah (M2).
 **Sisa risiko yang DITERIMA di level MVP+ (dokumentasi):** solusi yang sengaja merusak di dalam proses runner (monkey-patch perbandingan) tidak bisa dihentikan in-process; tuntasnya = pisah proses eksekusi/penilaian atau container/gVisor — **sudah direncanakan spec untuk Fase 1+** (docstring verifier + rekomendasi eksternal selaras).
@@ -103,7 +103,7 @@ Uji fungsional eksternal menguji **jalur jujur** (kode salah → ditolak; infini
 
 | Batch | Isi | Verifikasi | Status |
 |-------|-----|------------|--------|
-| 1 | Keamanan verifier (C1-C3, M2, Cm1-Cm5) — `src/verifier.py` saja | uji lokal murni-Python (tanpa torch): pass/wrong/tamper-stdout/env-bocor/suite-kosong/timeout-killpg/strict-tipe | ⬜ |
+| 1 | Keamanan verifier (C1-C3, M2, Cm1-Cm5) — `src/verifier.py` saja | uji lokal murni-Python (tanpa torch): pass/wrong/tamper-stdout/env-bocor/suite-kosong/timeout-killpg/strict-tipe | ✅ 18/18 uji lokal lulus |
 | 2 | Ketahanan + konsistensi (A1, A2/F1, A3, C4, F2/M4, P3) | `py_compile` semua + uji纯 logika yang bisa dijalankan lokal; smoke run di Colab | ⬜ |
 | 3 | Spec + metadata (E1–E4; P5 menunggu keputusan pemilik) + `model_tag`/`families_sig` di record kandidat | review teks spec; smoke untuk field baru | ⬜ |
 | 4 | Higiene + minor (P4, M3, M5, M6, M8, F-A guard, B1–B5, D1–D3, F1/F3/F5, C-misc) | py_compile + jalankan test | ⬜ |
