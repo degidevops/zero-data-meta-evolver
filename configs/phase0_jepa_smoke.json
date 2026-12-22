@@ -1,0 +1,67 @@
+{
+  "model": "Qwen/Qwen3-0.6B",
+  "dtype": "auto",
+  "seed": 42,
+  "rounds": 5,
+  "tasks_per_round": 60,
+  "samples_per_task": 4,
+  "max_new_tokens": 384,
+  "gen_temperature": 0.9,
+  "gen_top_p": 0.95,
+  "gen_batch_size": 8,
+  "eval_pool_per_family": 10,
+  "eval_pass_k": 4,
+  "verifier": {
+    "timeout_sec": 10,
+    "mem_limit_mb": 1024
+  },
+  "data": {
+    "max_examples_total": 4096
+  },
+  "log_candidates": true,
+  "train": {
+    "lr": 0.0002,
+    "epochs": 2,
+    "per_device_train_batch_size": 4,
+    "gradient_accumulation_steps": 4,
+    "max_seq_len": 1024,
+    "lora_r": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.05
+  },
+  "jepa_t1": {
+    "enabled": true,
+    "lambda_max": 0.1,
+    "warmup_frac": 0.2,
+    "vicreg": {
+      "lambda": 0.1,
+      "zeta": 1.0
+    },
+    "ema": false,
+    "mode": "views",
+    "std_alert_frac": 0.5,
+    "collapse_consecutive": 2,
+    "grad_conflict_consecutive": 3,
+    "std_log_every": 5,
+    "hidden_dim": 512,
+    "predictor_layers": 2,
+    "dropout": 0.1
+  },
+  "seeds": {
+    "tasks_base": 1000,
+    "eval": 777
+  },
+  "collapse_gate": 0.8,
+  "dead_family_gate": {
+    "min_rounds": 3,
+    "retest_every": 5
+  },
+  "output_dir": "checkpoints",
+  "runs_dir": "runs",
+  "sync": {
+    "git_push": true,
+    "checkpoint_backend": "hf",
+    "drive_subfolder": "zero-data-meta-evolver/checkpoints",
+    "hf_repo": "degimaru/zdme-checkpoints"
+  }
+}
