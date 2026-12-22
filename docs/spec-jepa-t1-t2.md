@@ -1,7 +1,7 @@
 # Spesifikasi Implementasi JEPA-T1 + JEPA-T2
 
 **Status:** APPROVED v1 — 2026-12-21 — keputusan user lengkap Q1–Q6 (lihat §11)
-**Progres implementasi / titik resume:** lihat `docs/handoff-jepa-t1.md` — core `src/jepa_t1.py` + 48 test SELESAI (commit `f119b3b`); integrasi torch (embed_views, JepaTrainer, config, sync, run_round, probe_fresh) BELUM mulai.
+**Progres implementasi / titik resume:** lihat `docs/handoff-jepa-t1.md` — core `src/jepa_t1.py` + 48 test SELESAI (commit `f119b3b`); **integrasi torch SELESAI** (JepaTrainer + embed_views + span_pool/rep_scale + config default OFF, commit `948da4f`; 66/66 test hijau) + config smoke (commit `15a4e24`). **Langkah resume: smoke JEPA-T1 di Colab** (`python -m src.run_round --config configs/phase0_jepa_smoke.json --smoke`) → `probe_fresh.py` → update docs → run fresh 1→5 → T2.
 **Dasar:** dokumen "Spesifikasi Desain: Model Ruang Laten Bersama (LLM + JEPA)" (§12.7: keluaran pertama = spesifikasi T1+T2) + kondisi repo `zero-data-meta-evolver` @ `e7bcfa9` (Fase 0 DITUTUP; logging kandidat `candidates_accum.jsonl` aktif) + hasil smoke test 5 ronde (2026-12-20: 400 kandidat, 235 lulus / 165 gagal, semua kriteria pipeline hijau, Python 3.13).
 
 **Aturan main dari dokumen (§12), dipatuhi spek ini:**
