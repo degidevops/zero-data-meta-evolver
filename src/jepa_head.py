@@ -40,6 +40,33 @@ def mean_pool(hidden_states, attention_mask):
     return summed / counts
 
 
+def span_pool(hidden_states, mask):
+    """Mean pooling atas token tempat `mask` True -> (B, H), L2-normal.
+
+    mask: (B, T) bool/0-1. Generalisasi mean_pool utk SEMANGBARG span — mis.
+    span prompt vs span solusi pada sekuens [prompt|solusi] (JEPA-T1: z_A dari
+    span prompt bergrad, z_B dari span solusi detach). L2-normal agar konsisten
+    dgn embed_texts (semua laten unit-norm).
+    """
+    m = mask.to(hidden_states.dtype).unsqueeze(-1)      # (B, T, 1)
+    summed = (hidden_states * m).sum(dim=1)             # (B, H)
+    counts = m.sum(dim=1).clamp(min=1.0)                # (B, 1)
+    return F.normalize(summed / counts, dim=-1)
+
+
+def rep_scale(z):
+    """Skala representasi batch = RMS std per-dim = var(dim=0).mean().sqrt().
+
+    -> ~0 bila batch kolaps (semua vektor identik). z: (B, H). Return skalar
+    float. Dipakai utk (a) gamma VICReg adaptif dan (b) sinyal kolaps monitor
+    JEPA-T1 (spec §4.3) — selaras gamma Fase 0.5 (train_jepa: zt.var(0).mean().sqrt()).
+    z.shape[0] < 2 (std tak terdefinisi) -> 0.0 (aman, hindari NaN).
+    """
+    if z.shape[0] < 2:
+        return 0.0
+    return float(z.var(dim=0).mean().sqrt().item())
+
+
 @torch.no_grad()
 def embed_texts(model, tok, texts, batch_size=8, max_len=1024, device=None):
     """Encoder beku -> embedding mean-pool L2-normal (B, H), float32 di CPU.

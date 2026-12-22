@@ -15,6 +15,7 @@ import os
 import shutil
 
 import torch
+import torch.nn.functional as F
 from torch.utils.data import Dataset
 from transformers import AutoTokenizer, Trainer, TrainingArguments
 from peft import LoraConfig, get_peft_model
@@ -92,6 +93,155 @@ def make_collator(pad_id):
     return collate
 
 
+class JepaTrainer(Trainer):
+    """Trainer RFT dengan loss prediksi laten JEPA-T1 (spec §4).
+
+        L      = L_token + lambda1(step) * L_jepa
+        L_jepa = (1 - cos(predictor(z_A), z_B)) + lambda_vicreg * VICReg(ẑ_B)
+
+    z_A = representasi SPAN PROMPT (BERGRAD — LoRA dilatih oleh L_token DAN
+    L_jepa); z_B = representasi SPAN SOLUSI (DETACH — target stop-grad, Q4).
+    SATU forward per microbatch (milik Trainer), ekstraksi span inline via
+    jepa_head.span_pool — tanpa forward kedua.
+
+    Predictor adalah submodule model (`model.predictor`) sehingga otomatis ikut
+    optimizer Trainer (latih bersama LoRA; berbagi lr untuk saat ini — lr
+    per-modul / `predictor_lr` adalah follow-up bila predictor underfit).
+
+    Monitor (jepa_t1, murni Python — teruji lokal):
+      - CollapseMonitor: rep_scale(z_A/z_B/ẑ) tiap std_log_every step;
+        rollback otomatis lambda1 -> 0 utk ronde ini bila alert N beruntun
+        (self.rolled_back).
+      - GradientConflictMonitor: kelas ada (teruji) tapi BELUM di-wiring di
+        sini — cosine grad(L_token) vs grad(L_jepa) yang persis butuh backward
+        terpisah manual (invasif thd akumulasi Trainer); follow-up.
+
+    Hanya diinstansiasi train_rft saat cfg["jepa_t1"]["enabled"]; bila mati
+    dipakai Trainer biasa (perilaku lama).
+    """
+
+    def __init__(self, *args, jepa_cfg=None, total_steps=None, log=print, **kwargs):
+        super().__init__(*args, **kwargs)
+        from src import jepa_head, jepa_t1
+        self._jepa_head = jepa_head
+        self._jepa_t1 = jepa_t1
+        raw = dict(jepa_cfg or {})
+        self.jepa_cfg = jepa_t1.parse_jepa_t1_config(raw)
+        self.log = log
+        self.total_steps = int(total_steps) if total_steps else None
+        # Predictor sebagai submodule model -> otomatis masuk optimizer Trainer.
+        in_dim = self._resolve_hidden_size()
+        self.predictor = jepa_head.Predictor(
+            in_dim, raw.get("hidden_dim", 512),
+            raw.get("predictor_layers", 2), raw.get("dropout", 0.1))
+        self.model.predictor = self.predictor   # nn.Module.__setattr__ -> _modules
+        # Monitor
+        self.collapse_mon = jepa_t1.CollapseMonitor(
+            self.jepa_cfg["std_alert_frac"], self.jepa_cfg["collapse_consecutive"])
+        self.conflict_mon = jepa_t1.GradientConflictMonitor(
+            self.jepa_cfg["grad_conflict_consecutive"])
+        self.rolled_back = False
+        self.lambda1_now = 0.0
+        self._last_gamma = None
+        self.jepa_metrics = {"std_log": [], "grad_cos_log": [], "rolled_back": False}
+        self.std_log_every = max(1, int(self.jepa_cfg["std_log_every"]))
+
+    def _resolve_hidden_size(self):
+        """hidden_size Qwen3 (1024) secara defensif lintas versi peft/config."""
+        cfg = getattr(self.model, "config", None)
+        h = getattr(cfg, "hidden_size", None)
+
+        if h is None:
+            h = getattr(getattr(cfg, "text_config", None), "hidden_size", None)
+        return int(h or 1024)
+
+    def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
+        jepa_head, jepa_t1 = self._jepa_head, self._jepa_t1
+        labels = inputs.pop("labels")
+        attention_mask = inputs["attention_mask"]
+        outputs = model(**inputs, output_hidden_states=True)
+        logits = outputs.logits
+        hidden = outputs.hidden_states[-1]
+        # L_token: CE standar (shift); token prompt diabaikan (-100).
+        shift_logits = logits[..., :-1, :].contiguous()
+        shift_labels = labels[..., 1:].contiguous()
+        L_token = F.cross_entropy(
+            shift_logits.view(-1, shift_logits.size(-1)),
+            shift_labels.view(-1), ignore_index=-100)
+        # JEPA mati / sudah rollback -> murni L_token (perilaku lama).
+        if not self.jepa_cfg["enabled"] or self.rolled_back:
+            return (L_token, outputs) if return_outputs else L_token
+        # View dari forward YANG SAMA: span prompt (bergrad) & span solusi (detach).
+        prompt_mask = (labels == -100) & (attention_mask == 1)
+        sol_mask = (labels != -100) & (attention_mask == 1)
+        z_A = jepa_head.span_pool(hidden, prompt_mask)
+        z_B = jepa_head.span_pool(hidden, sol_mask).detach()
+        # lambda1(step): warmup lalu ramp linear (jepa_t1, teruji).
+        step = self.state.global_step
+        lambda1 = jepa_t1.lambda_schedule(
+            step, self.total_steps,
+            self.jepa_cfg["warmup_frac"], self.jepa_cfg["lambda_max"])
+        self.lambda1_now = lambda1
+        if lambda1 <= 0:
+            return (L_token, outputs) if return_outputs else L_token
+        # L_jepa = cosine + lambda_vicreg * VICReg(ẑ). gamma adaptif per-batch =
+        # RMS std per-dim z_B (rep_scale) — varian dataset-level Fase 0.5
+        # (backbone dilatih -> z_B drift; hindari extra full-dataset pass).
+        z_hat = self.predictor(z_A)
+        gamma = jepa_head.rep_scale(z_B)
+        self._last_gamma = gamma
+        L_cos = jepa_head.cosine_loss(z_hat, z_B)
+        L_reg = jepa_head.vicreg_loss(z_hat, gamma, self.jepa_cfg["zeta"])
+        L_jepa = L_cos + self.jepa_cfg["lambda_vicreg"] * L_reg
+        loss = L_token + lambda1 * L_jepa
+        # Monitor kolaps: rep_scale view ter-detach (tanpa node graf tambahan).
+        if (step + 1) % self.std_log_every == 0:
+            st = self.collapse_mon.record(
+                jepa_head.rep_scale(z_A.detach()),
+                jepa_head.rep_scale(z_B.detach()),
+                jepa_head.rep_scale(z_hat.detach()))
+            self.jepa_metrics["std_log"].append(
+                {"step": step, "std_a": st["std_a"], "std_b": st["std_b"],
+                 "std_pred": st["std_pred"], "alert": st["alert"],
+                 "rollback": st["rollback"]})
+            if st["rollback"] and not self.rolled_back:
+                self.rolled_back = True
+                self.jepa_metrics["rolled_back"] = True
+                self.log(f"  [jepa-t1] KOLAPS terdeteksi di step {step} "
+                         f"— rollback lambda1 -> 0 utk ronde ini")
+        return (loss, outputs) if return_outputs else loss
+
+    def save_jepa_predictor(self, path, meta=None):
+        """Simpan predictor ATOMIK (tulis .partial lalu os.replace); payload
+        {state_dict, arch, meta} — format sama dgn train_jepa.save_predictor
+        agar load_predictor bisa membacanya. meta mis. sha adapter (inval cache)."""
+        d = os.path.dirname(path)
+        if d:
+            os.makedirs(d, exist_ok=True)
+        partial = path + ".partial"
+        torch.save({"state_dict": self.predictor.state_dict(),
+                    "arch": self.predictor.arch,
+                    "meta": meta or {}}, partial)
+        os.replace(partial, path)   # atomik di POSIX
+        return path
+
+    def jepa_summary(self):
+        """Dict ringkasan utk runs/ronde-N.json (field jepa / jepa_t1)."""
+        cm = self.collapse_mon.state
+        return {
+            "enabled": self.jepa_cfg["enabled"],
+            "lambda_max": self.jepa_cfg["lambda_max"],
+            "lambda_final": round(float(self.lambda1_now), 6),
+            "rolled_back": self.rolled_back,
+            "gamma_last": self._last_gamma,
+            "collapse": {k: cm[k] for k in
+                         ("std_a", "std_b", "std_pred", "alert", "rollback",
+                          "consecutive_alert", "n_recorded")},
+            "n_std_logged": len(self.jepa_metrics["std_log"]),
+            "predictor_params": sum(p.numel() for p in self.predictor.parameters()),
+        }
+
+
 def train_rft(model_id, examples, cfg, out_dir, log=print):
     """Latih adapter LoRA baru dari base model; simpan ke out_dir.
 
@@ -101,6 +251,8 @@ def train_rft(model_id, examples, cfg, out_dir, log=print):
     Return dict statistik training.
     """
     tc = cfg.get("train", {})
+    jepa_raw = cfg.get("jepa_t1", {}) or {}
+    jepa_enabled = bool(jepa_raw.get("enabled", False))
     dtype = resolve_dtype(cfg.get("dtype", "auto"))
     seed = cfg.get("seed", 42)
     torch.manual_seed(seed)
@@ -156,13 +308,35 @@ def train_rft(model_id, examples, cfg, out_dir, log=print):
             log(f"  [train_rft] TrainingArguments v terpasang tak mengenal '{k}' — dilewati")
             targs.pop(k)
 
-    trainer = Trainer(
-        model=model,
-        args=TrainingArguments(**targs),
-        train_dataset=ds,
-        data_collator=make_collator(tok.pad_token_id),
-    )
+    t_args = TrainingArguments(**targs)
+    collator = make_collator(tok.pad_token_id)
+    if jepa_enabled:
+        # total optimizer steps utk jadwal lambda1 (warmup + ramp linear).
+        import math
+        eff_batch = max(1, tc.get("per_device_train_batch_size", 4)
+                        * tc.get("gradient_accumulation_steps", 4))
+        if tc.get("max_steps"):
+            total_steps = int(tc["max_steps"])
+        else:
+            total_steps = math.ceil(len(ds) / eff_batch) * int(tc.get("epochs", 2))
+        trainer = JepaTrainer(
+            model=model, args=t_args, train_dataset=ds, data_collator=collator,
+            jepa_cfg=jepa_raw, total_steps=total_steps, log=log,
+        )
+        log(f"  [jepa-t1] ENABLED — L_token + lambda1*L_jepa "
+            f"(lambda_max={jepa_raw.get('lambda_max', 0.1)}, "
+            f"total_steps~{total_steps}, "
+            f"vicreg lambda={jepa_raw.get('vicreg', {}).get('lambda', 0.1)})")
+    else:
+        trainer = Trainer(model=model, args=t_args, train_dataset=ds,
+                          data_collator=collator)
     trainer.train()
+
+    # JEPA-T1: lepas predictor dari model SEBELUM save_pretrained agar save
+    # adapter bersih (predictor disimpan terpisah di bawah). Referensi
+    # trainer.predictor tetap memegang bobot terlatih.
+    if jepa_enabled and "predictor" in getattr(model, "_modules", {}):
+        model._modules.pop("predictor", None)
 
     # A3: simpan atomik — tulis ke .partial lalu rename; direktori adapter tidak
     # pernah terlihat setengah jadi oleh detect_start_round/backup (crash di
@@ -197,7 +371,7 @@ def train_rft(model_id, examples, cfg, out_dir, log=print):
                 h.update(chunk)
         sha = h.hexdigest()[:16]
 
-    return {
+    result = {
         "train_loss": loss,
         "n_examples": len(ds),
         "skipped_long": ds.skipped,
@@ -205,3 +379,16 @@ def train_rft(model_id, examples, cfg, out_dir, log=print):
         "adapter_sha256_16": sha,
         "dtype": str(dtype),
     }
+    if jepa_enabled:
+        # Simpan predictor ATOMIK ke out_dir/jepa/predictor.pt (+ meta sha adapter
+        # utk invalidasi cache embedding JEPA — model_tag = id|sha adapter).
+        trainer.save_jepa_predictor(
+            os.path.join(out_dir, "jepa", "predictor.pt"),
+            meta={"adapter_sha256_16": sha, "n_examples": len(ds),
+                  "dtype": str(dtype)})
+        result["jepa"] = trainer.jepa_summary()
+        log(f"  [jepa-t1] predictor -> {out_dir}/jepa/predictor.pt "
+            f"({result['jepa']['predictor_params']} param, "
+            f"rollback={result['jepa']['rolled_back']}, "
+            f"lambda_final={result['jepa']['lambda_final']})")
+    return result

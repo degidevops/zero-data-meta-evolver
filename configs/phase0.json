@@ -29,6 +29,21 @@
     "lora_alpha": 32,
     "lora_dropout": 0.05
   },
+  "jepa_t1": {
+    "enabled": false,
+    "lambda_max": 0.1,
+    "warmup_frac": 0.2,
+    "vicreg": { "lambda": 0.1, "zeta": 1.0 },
+    "ema": false,
+    "mode": "views",
+    "std_alert_frac": 0.5,
+    "collapse_consecutive": 2,
+    "grad_conflict_consecutive": 3,
+    "std_log_every": 5,
+    "hidden_dim": 512,
+    "predictor_layers": 2,
+    "dropout": 0.1
+  },
   "seeds": {
     "tasks_base": 1000,
     "eval": 777

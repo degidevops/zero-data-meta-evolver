@@ -422,6 +422,8 @@ def run_round(r, cfg, log=print, restore_failed=False):
         },
         "accum_size": len(accum),
         "train": train_stats,
+        # JEPA-T1: ringkasan loss laten (null bila jepa_t1.enabled=false).
+        "jepa": (train_stats or {}).get("jepa"),
         "eval": metrics,
         "status": status,
         "seconds": round(time.time() - t0, 1),
