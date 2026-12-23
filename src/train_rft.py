@@ -337,7 +337,7 @@ def train_rft(model_id, examples, cfg, out_dir, log=print):
     else:
         trainer = Trainer(model=model, args=t_args, train_dataset=ds,
                           data_collator=collator)
-    trainer.train()
+    train_result = trainer.train() or {}
 
     # JEPA-T1: lepas predictor dari model SEBELUM save_pretrained agar save
     # adapter bersih (predictor disimpan terpisah di bawah). Referensi
@@ -362,12 +362,17 @@ def train_rft(model_id, examples, cfg, out_dir, log=print):
     if os.path.isdir(old):
         shutil.rmtree(old, ignore_errors=True)
 
+    # loss step terakhir dari log_history; fallback ke hasil train() — di
+    # transformers v5 log_history tidak memuat entri per-step 'loss' (hanya
+    # ringkasan akhir 'train_loss'), smoke Colab 2026-12-23 menunjukkan loss=None.
     loss = None
     history = getattr(getattr(trainer, "state", None), "log_history", None) or []
     for entry in reversed(history):
         if "loss" in entry:
             loss = round(float(entry["loss"]), 4)
             break
+    if loss is None and train_result.get("train_loss") is not None:
+        loss = round(float(train_result["train_loss"]), 4)
 
     adapter_file = os.path.join(out_dir, "adapter_model.safetensors")
     sha = None
