@@ -1,6 +1,6 @@
 # Handoff — JEPA-T1 (titik resume)
 
-> Dokumen "resume di sini" untuk sesi berikutnya. Terakhir diperbarui **2026-12-22** pada commit `15a4e24`.
+> Dokumen "resume di sini" untuk sesi berikutnya. Terakhir diperbarui **2026-12-23** (catatan fix device predictor sebelum smoke; fix sebelumnya `15a4e24`).
 > Baca pelengkap: `docs/spec-jepa-t1-t2.md` (spesifikasi APPROVED, §4 = T1, §11 = keputusan user) dan `docs/audit-kesehatan-2026-12-21.md` (laporan audit + tracking P1–P4).
 
 ---
@@ -46,6 +46,8 @@ python -m src.run_round --config configs/phase0_jepa_smoke.json --smoke
    - `jepa.collapse.n_recorded` ≥ 0 — **catatan:** `CollapseMonitor` interval `std_log_every=5` step, jadi dengan `max_steps=4` monitor **tidak sempat fire** (expected). Jalur kolaps sudah 48 test lokal; jangan dianggap bug.
 
 **Kalau crash:** tempel log-nya. Kemungkinan sumber error (urut probable): shape mask `span_pool` (prompt vs solusi), `predictor` belum ter-attach ke `model` sebelum optimizer Trainer dibangun, `rep_scale` pada batch `B<2`, atau `total_steps` salah saat `--smoke` override `max_steps`.
+
+> **Fix statis pra-smoke (2026-12-23):** audit statis menemukan `Predictor` dibuat di `JepaTrainer.__init__` SETELAH `train_rft` memanggil `model.to(cuda)` — bobot predictor tertinggal di CPU padahal `z_A` di CUDA → `RuntimeError` device mismatch di `compute_loss` (tidak tertangkap 66 test lokal karena test hanya menguji logika murni-Python). Sudah diperbaiki: `self.predictor.to(next(self.model.parameters()).device)` di `src/train_rft.py` (dtype fp32 aman — autocast Trainer meng-cast op CUDA). py_compile OK + 66/66 test hijau.
 
 **Setelah smoke lolos:** lanjut §3 (probe_fresh → docs → run fresh). **Jangan** langsung run fresh penuh sebelum smoke hijau.
 

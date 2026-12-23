@@ -135,6 +135,13 @@ class JepaTrainer(Trainer):
             in_dim, raw.get("hidden_dim", 512),
             raw.get("predictor_layers", 2), raw.get("dropout", 0.1))
         self.model.predictor = self.predictor   # nn.Module.__setattr__ -> _modules
+        # Predictor dibuat SETELAH train_rft melakukan model.to(cuda) -> default
+        # masih di CPU, sedangkan Trainer tidak menjamin re-placement submodule
+        # yang di-attach setelah placement. Tanpa baris ini: z_A (CUDA) vs
+        # predictor (CPU) -> RuntimeError device mismatch di compute_loss.
+        # Dtype sengaja fp32: autocast Trainer (fp16/bf16=True) meng-cast op
+        # CUDA; path CPU (fp32) tetap konsisten.
+        self.predictor.to(next(self.model.parameters()).device)
         # Monitor
         self.collapse_mon = jepa_t1.CollapseMonitor(
             self.jepa_cfg["std_alert_frac"], self.jepa_cfg["collapse_consecutive"])
