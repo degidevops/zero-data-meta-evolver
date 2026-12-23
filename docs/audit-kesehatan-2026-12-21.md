@@ -121,5 +121,6 @@ Setiap batch = satu commit (prefiks `fix(...)`/`docs:`/`chore:`) + push; dokumen
 ## 6. Batasan audit
 
 - Lingkungan Termux tanpa torch/GPU: jalur `model_io/train_rft/train_jepa/jepa_head/evaluate` diaudit statis (kedua audit sepakat); eksekusi nyata = smoke run Colab.
+  **TERRESOLVED 2026-12-23:** smoke JEPA-T1 Colab LOLUS 5 ronde (T4, fp16) — eksekusi nyata GPU jalur `run_round → train_rft → JepaTrainer → predictor.pt → field jepa JSON` (fix device predictor `93fa1e7`). Environment lokal pindah Termux → Windows (tetap tanpa torch; 94/94 test murni-Python hijau + CI `.github/workflows/ci.yml`).
 - File data `checkpoints/` (dataset_accum, candidates_accum, adapter) tidak ada di repo — diaudit lewat jalur kode + rekonsiliasi aritmetika `runs/*.json`.
 - Laporan eksternal tersedia sebagai PDF di `~/storage/downloads/Laporan_Pemeriksaan_zero-data-meta-evolver.pdf` (teksnya telah diekstrak untuk cross-check; file scratch dihapus).

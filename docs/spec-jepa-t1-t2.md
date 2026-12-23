@@ -1,7 +1,7 @@
 # Spesifikasi Implementasi JEPA-T1 + JEPA-T2
 
 **Status:** APPROVED v1 — 2026-12-21 — keputusan user lengkap Q1–Q6 (lihat §11)
-**Progres implementasi / titik resume:** lihat `docs/handoff-jepa-t1.md` — core `src/jepa_t1.py` + 48 test SELESAI (commit `f119b3b`); **integrasi torch SELESAI** (JepaTrainer + embed_views + span_pool/rep_scale + config default OFF, commit `948da4f`; 66/66 test hijau) + config smoke (commit `15a4e24`). **Langkah resume: smoke JEPA-T1 di Colab** (`python -m src.run_round --config configs/phase0_jepa_smoke.json --smoke`) → `probe_fresh.py` → update docs → run fresh 1→5 → T2.
+**Progres implementasi / titik resume:** lihat `docs/handoff-jepa-t1.md` — core `src/jepa_t1.py` + 48 test SELESAI (commit `f119b3b`); integrasi torch SELESAI (commit `948da4f`) + config smoke (`15a4e24`); **smoke JEPA-T1 Colab LOLUS 2026-12-23** (5 ronde `--smoke` hijau; fix device `93fa1e7`); `src/probe_fresh.py` + 28 test SELESAI (commit `fb1045e`; 94/94 hijau). **Langkah resume: jalankan probe di Colab** (`python -m src.probe_fresh --config configs/phase0.json [--adapter latest]`) → keputusan Q3a → run fresh 1→5 → T2.
 **Dasar:** dokumen "Spesifikasi Desain: Model Ruang Laten Bersama (LLM + JEPA)" (§12.7: keluaran pertama = spesifikasi T1+T2) + kondisi repo `zero-data-meta-evolver` @ `e7bcfa9` (Fase 0 DITUTUP; logging kandidat `candidates_accum.jsonl` aktif) + hasil smoke test 5 ronde (2026-12-20: 400 kandidat, 235 lulus / 165 gagal, semua kriteria pipeline hijau, Python 3.13).
 
 **Aturan main dari dokumen (§12), dipatuhi spek ini:**
@@ -289,6 +289,8 @@ Semua pertanyaan §9 diputus user satu per satu; **semua sesuai rekomendasi**. R
 4. **Fase 1** mengadopsi komponen lulus gate (Q6) — keputusan terpisah nanti.
 
 **Status spec: APPROVED.** Tidak ada pertanyaan terbuka yang blockers implementasi.
+
+**Update implementasi (2026-12-23):** T1 SELESAI (core `f119b3b` + torch `948da4f` + fix device `93fa1e7`) dan **smoke Colab LOLUS** (5 ronde: `enabled=true`, `lambda_final=0.06875`, `rolled_back=false`, predictor 1.05M param, tidak crash). Deviasi urutan: implementasi T1 + smoke dikerjakan **sebelum** run fresh 1→5 (rencana awal: run fresh dulu). Dampak: **tidak ada** pada keputusan Q1–Q6 — kontrol Arm A (fresh run, `jepa_t1.enabled=false`) dan ablation Arm B tetap sesuai config; harvest negatif tetap terpanen otomatis selama run fresh (`log_candidates` aktif). `src/probe_fresh.py` (`fb1045e`) siap mengestimasi yield tugas segar sebelum komit run fresh (hemat kuota).
 
 ---
 

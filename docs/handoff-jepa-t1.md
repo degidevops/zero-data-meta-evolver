@@ -1,14 +1,14 @@
 # Handoff — JEPA-T1 (titik resume)
 
-> Dokumen "resume di sini" untuk sesi berikutnya. Terakhir diperbarui **2026-12-23** (catatan fix device predictor sebelum smoke; fix sebelumnya `15a4e24`).
+> Dokumen "resume di sini" untuk sesi berikutnya. Terakhir diperbarui **2026-12-23** (smoke JEPA-T1 Colab **LOLUS** 5 ronde; `src/probe_fresh.py` + 28 test; fix fallback `train_loss` v5).
 > Baca pelengkap: `docs/spec-jepa-t1-t2.md` (spesifikasi APPROVED, §4 = T1, §11 = keputusan user) dan `docs/audit-kesehatan-2026-12-21.md` (laporan audit + tracking P1–P4).
 
 ---
 
 ## 1. Snapshot kondisi
 
-- **HEAD:** `15a4e24` (main, sudah di-push, working tree bersih).
-- **Environment lokal:** Termux Android — `python3` + `git` ada; **TANPA torch, TANPA GPU**. Jadi kode torch **tidak bisa diuji lokal** → selalu smoke via Colab. Logika murni-Python bisa di-unit-test lokal (suite saat ini **66 test hijau**: 18 `test_jepa_metrics` + 48 `test_jepa_t1`).
+- **HEAD:** `fb1045e` (probe + fix loss) + commit docs — main, sudah di-push, working tree bersih.
+- **Environment lokal:** Windows (`D:/AI-PROJECT/zero-data-meta-evolver`) — `python` 3.13 + `git` ada; **TANPA torch, TANPA GPU**. Jadi kode torch **tidak bisa diuji lokal** → selalu smoke via Colab. Logika murni-Python bisa di-unit-test lokal (suite saat ini **94 test hijau**: 18 `test_jepa_metrics` + 48 `test_jepa_t1` + 28 `test_probe_fresh`).
 - **Model:** `Qwen/Qwen3-0.6B`. **T4 = fp16** (terverifikasi ronde 11; ronde 1–10 historis jalan bf16-emulasi, valid numerik).
 - **Fitur pipeline:** loop RFT "zero-data" — Qwen3-0.6B + LoRA belajar menulis fungsi Python hanya dari solusi sendiri yang lolos verifier (sandbox `src/verifier.py`, reward biner). Kolam eval beku (`taskgen.make_pool(seed=777)`) tak pernah masuk data latih.
 
@@ -21,42 +21,59 @@
 | **JEPA-T1 core (murni Python)** `src/jepa_t1.py` + `tests/test_jepa_t1.py` | ✅ commit `f119b3b` — 48 test T1 |
 | **JEPA-T1 integrasi torch** — `JepaTrainer` + `embed_views` + `span_pool`/`rep_scale` + config (default OFF) | ✅ commit `948da4f` — py_compile OK, **66/66 test hijau**, JSON valid. **Runtime torch BELUM diuji** (butuh GPU/Colab) |
 | **Config smoke JEPA-T1** `configs/phase0_jepa_smoke.json` (jepa ON) | ✅ commit `15a4e24` — siap dijalankan di Colab |
+| **Smoke JEPA-T1 di Colab** (5 ronde `--smoke`, T4) | ✅ **LOLUS 2026-12-23** — semua kriteria hijau (§2); fix device predictor `93fa1e7` |
+| **`src/probe_fresh.py`** + `tests/test_probe_fresh.py` (diagnostik Q3a, read-only) | ✅ commit `fb1045e` — 28 test; **94/94 hijau lokal**; *belum dijalankan di Colab* |
 
-**Ringkas:** seluruh kode JEPA-T1 (core Python + jembatan torch + config) **SELESAI ditulis & lolos statis/unit-test**. Satu-satunya yang belum: **bukti runtime di GPU** (smoke Colab). Itu langkah resume berikutnya.
+**Ringkas:** JEPA-T1 **selesai & terbukti runtime di GPU** (smoke Colab lolos). `probe_fresh.py` tertulis + teruji tapi belum dijalankan. Langkah resume: probe di Colab (§2) → keputusan Q3a → run fresh 1→5.
 
 ---
 
-## 2. Titik resume — smoke JEPA-T1 di Colab (LANGKAH BERIKUTNYA)
+## 2. Titik resume — probe tugas segar di Colab (LANGKAH BERIKUTNYA)
 
-Jembatan torch sudah terpasang tapi **belum pernah dieksekusi di GPU** (lokal tanpa torch). Verifikasi integrasi end-to-end via `--smoke` (terisolasi: `runs_smoke`/`checkpoints_smoke`, tanpa sync, angka kecil). **Rekomendasi: pakai config smoke + `--smoke` penuh, bukan skrip terisolasi** — menguji jalur nyata `run_round → train_rft → JepaTrainer → simpan predictor → field jepa di JSON → eval`.
+**Smoke JEPA-T1 LOLUS (2026-12-23, Colab T4, `--smoke` 5 ronde).** Semua kriteria checklist hijau:
+
+| Kriteria | Hasil |
+|---|---|
+| Tidak crash sampai akhir ronde | ✅ train_loss 1.03→0.89→0.79→0.88→0.77 (menurun) |
+| `predictor.pt` per ronde | ✅ 5× 4.216.723 B; payload `{state_dict, arch, meta}`; arch `in_dim=1024, hidden=512, layers=2, dropout=0.1` |
+| Field `jepa` di JSON ronde | ✅ `enabled=true`, `lambda_final=0.06875` (ramp berjalan di step 3/4 — warmup 20% + linear ke 0.1), `rolled_back=false`, `predictor_params=1.053.184` |
+| Monitor kolaps | ✅ `n_recorded=0` — expected (`std_log_every=5` > `max_steps=4`); alert=false, rollback=false |
+| Akumulasi dataset | ✅ 49→86→122→159→194 contoh; verifikasi 55/44/47/44/47 dari 80 |
+
+Eval held-out (n=40, noisy — smoke bukan sinyal kualitas): pass@1 0.675/0.600/0.575/0.650/0.700; pass@2 0.700/0.675/0.625/0.675/0.750.
+
+> **Fix statis pra-smoke (2026-12-23, `93fa1e7`):** `Predictor` dibuat di `JepaTrainer.__init__` SETELAH `train_rft` memanggil `model.to(cuda)` → bobot predictor di CPU vs `z_A` di CUDA → `RuntimeError` device mismatch di `compute_loss` (tidak tertangkap test lokal karena murni-Python). Fix: `self.predictor.to(next(self.model.parameters()).device)` di `src/train_rft.py`.
+
+> **Fix pasca-smoke (2026-12-23, `fb1045e`):** baris log `adapter round-N tersimpan (loss=None)` — di transformers v5 `state.log_history` tidak memuat entri `'loss'` per-step (hanya ringkasan akhir `'train_loss'`). Fallback ke hasil `trainer.train()` ditambahkan di `src/train_rft.py`. Kosmetik; tidak memengaruhi hasil smoke.
+
+**Langkah berikut: `src/probe_fresh.py`** (commit `fb1045e`, 28 unit test, 94/94 hijau lokal) — diagnostik tugas segar (seed 4242, read-only) **sebelum** komit kuota Colab ~2 jam untuk run fresh.
 
 **Jalankan di Colab (setelah `git pull`):**
 ```bash
-python -m src.run_round --config configs/phase0_jepa_smoke.json --smoke
+# base model pada tugas segar (tidak butuh adapter — jalan di sesi Colab baru)
+python -m src.probe_fresh --config configs/phase0.json
+
+# + adapter round-11 (bila sudah di-restore) → learning gain = metrik primer ablation (spec §4.5/§4.7)
+python -m src.probe_fresh --config configs/phase0.json --adapter latest
 ```
 
-**Checklist lulus smoke:**
-1. **Tidak crash** sampai akhir ronde.
-2. `checkpoints_smoke/round-1/jepa/predictor.pt` **ada** (payload `{state_dict, arch, meta}`).
-3. `runs_smoke/ronde-1.json` punya field `jepa` dengan:
-   - `jepa.enabled == true`
-   - `jepa.lambda_final > 0` (λ1 sudah ramp setelah warmup — `--smoke` kunci `train.max_steps=4`, jadi `L_jepa` aktif ~3 step; cukup untuk bukti mekanisme jalan)
-   - `jepa.rolled_back == false` (tidak ada deteksi kolaps)
-   - `jepa.predictor_params` ≈ **1.05 juta** (Predictor 1024→512→… 2 layer)
-   - `jepa.collapse.n_recorded` ≥ 0 — **catatan:** `CollapseMonitor` interval `std_log_every=5` step, jadi dengan `max_steps=4` monitor **tidak sempat fire** (expected). Jalur kolaps sudah 48 test lokal; jangan dianggap bug.
+**Interpretasi hasil probe:**
+1. `pass@1` base di tugas segar — ekspektasi ~0.4–0.7 (smoke base dulu 41% negatif dari 400 kandidat). Kalau ≪ 0.3 atau ≫ 0.9 → periksa seed/distribusi tugas sebelum lanjut.
+2. `negative_rate` ≥ 0.30 → harvest bootstrap (§3.3) layak; ≤ 0.05 → saturasi kolam beku terkonfirmasi, run fresh satu-satunya sumber negatif.
+3. `families_both_classes` ≥ 5 → kriteria keluarga gate §3.3 terpenuhi di base.
+4. **Proyeksi gate (verdict)** — bahan keputusan Q3a: jalur (a) run fresh vs (b) bootstrap. Kalau (a) gagal & (b) lolos → run fresh tetap layak (kontrol Arm A + ablation T1) tapi data T2 butuh harvest bootstrap/ronde tambahan. **Jangan longgarkan gate setelah lihat hasil** (pra-registrasi).
+5. Learning gain (bila `--adapter latest`): pass@1/pass@k positif = adapter belajar di tugas segar, bukan sekadar hafal kolam beku.
 
-**Kalau crash:** tempel log-nya. Kemungkinan sumber error (urut probable): shape mask `span_pool` (prompt vs solusi), `predictor` belum ter-attach ke `model` sebelum optimizer Trainer dibangun, `rep_scale` pada batch `B<2`, atau `total_steps` salah saat `--smoke` override `max_steps`.
+**Kalau crash:** tempel log-nya. Kemungkinan sumber error: adapter tak ada di `checkpoints/` (restore dulu / sel setup notebook — probe tetap jalan base-only dengan warning), atau OOM (kurangi `--per-family 1` / `--samples 2`).
 
-> **Fix statis pra-smoke (2026-12-23):** audit statis menemukan `Predictor` dibuat di `JepaTrainer.__init__` SETELAH `train_rft` memanggil `model.to(cuda)` — bobot predictor tertinggal di CPU padahal `z_A` di CUDA → `RuntimeError` device mismatch di `compute_loss` (tidak tertangkap 66 test lokal karena test hanya menguji logika murni-Python). Sudah diperbaiki: `self.predictor.to(next(self.model.parameters()).device)` di `src/train_rft.py` (dtype fp32 aman — autocast Trainer meng-cast op CUDA). py_compile OK + 66/66 test hijau.
-
-**Setelah smoke lolos:** lanjut §3 (probe_fresh → docs → run fresh). **Jangan** langsung run fresh penuh sebelum smoke hijau.
+**Setelah probe:** putuskan Q3a dari verdict (§3 item 3).
 
 ---
 
 ## 3. Roadmap setelah smoke T1
 
-1. **`src/probe_fresh.py` (BARU) → diagnostik Q3a:** sampel tugas **segar** (bukan kolam beku) via `taskgen`, ukur pass rate model round-11 → estimasi hasil/kandidat-gagal **sebelum** komit run fresh penuh (hemat kuota Colab). *Belum ditulis.*
-2. **Update docs** setelah smoke T1 hijau: `docs/audit-kesehatan-2026-12-21.md` (status P3) + `docs/spec-jepa-t1-t2.md` §11 (catat implementasi T1 selesai + hasil smoke).
+1. ~~`src/probe_fresh.py` (BARU) → diagnostik Q3a~~ → ✅ **SELESAI** (commit `fb1045e`): sampel tugas segar (seed 4242), pass@k base±adapter + learning gain, proyeksi yield negatif vs gate §3.3 (jalur run-fresh & bootstrap). *Belum dijalankan di Colab — §2.*
+2. ~~Update docs setelah smoke T1 hijau~~ → ✅ **SELESAI** (commit docs ini): handoff + audit §6 + spec header/§11 + README.
 3. **Run fresh ronde 1→5 di Colab** (Q3a): panen kandidat gagal → `candidates_accum.jsonl` (bahan T2) + kontrol Arm A untuk ablation T1. Pakai `notebooks/phase0.ipynb` (dual-platform). `jepa_t1.enabled` tetap **false** di `phase0.json` untuk run ini (Arm A = baseline tanpa JEPA); ablation Arm B = set `true`.
 4. **JEPA-T2** (eval tugas segar / kaya-negatif): **gate data §3.3 ≥ 1500 negatif tersebar ≥ 5 keluarga** dulu; baru eval AUC/rerank jadi bermakna. *Belum ditulis* (`train_t2.py`/`t2_eval.py`/`run_t2.py`).
 5. **Fase 1**: adopsi komponen yang lulus gate (reward learnability, proposer berevolusi — pola Absolute Zero).
@@ -119,11 +136,12 @@ Kolam eval beku **sudah jenuh**: adapter ronde ~10–11 lulus ~98–100% → **n
 | config `jepa_t1` (default OFF) | `configs/phase0.json` |
 | config smoke (ON) | `configs/phase0_jepa_smoke.json` |
 | core Python (jadwal λ, monitor) | `src/jepa_t1.py` |
+| `src/probe_fresh.py` (diagnostik Q3a, read-only) | logika murni di atas modul (`unbiased_pass_at_k`, `summarize`, `project_gate`, `find_latest_adapter`); torch lazy di `measure_model` |
 
 ---
 
 ## 8. Status ringkas untuk sesi baru
 
-- **Kode JEPA-T1: SELESAI** (core + torch + config). 66/66 test hijau. Push ke `main` @ `15a4e24`.
-- **BELUM:** bukti runtime GPU (smoke Colab) → `probe_fresh.py` → update docs → run fresh 1→5 → T2.
-- **Aksi pertama sesi baru:** `git pull` di Colab → jalankan smoke (§2) → laporkan hasil.
+- **JEPA-T1: SELESAI + terbukti runtime.** Smoke Colab 2026-12-23 LOLUS (5 ronde hijau; §2). 94/94 test hijau lokal. Push `main` @ `fb1045e` + commit docs.
+- **BELUM:** probe Colab (§2) → keputusan Q3a (run fresh vs bootstrap) → run fresh 1→5 (Arm A) → ablation T1 (3 seed × 2 arm × 5 ronde) → T2.
+- **Aksi pertama sesi baru:** `git pull` di Colab → jalankan probe (§2) → laporkan angka → putuskan langkah berikutnya.

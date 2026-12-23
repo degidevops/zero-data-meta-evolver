@@ -145,6 +145,7 @@ Kaggle — data dipulihkan dari HF Hub, hanya cache embedding yang dibangun ulan
 | `src/jepa_eval.py` | *Fase 0.5*: generasi+verifikasi kolam eval beku → sample AUC, rerank hit@k vs acak, task AUC, probe keluarga LOFO |
 | `src/jepa_metrics.py` | *Fase 0.5*: metrik murni-Python (AUC rank, hit@k, hipergeometrik, Spearman) — bisa diuji tanpa torch |
 | `src/run_jepa.py` | *Fase 0.5*: CLI orkestrasi latih+eval + verdict gerbang + sync |
+| `src/probe_fresh.py` | *JEPA-T1*: probe tugas segar (seed 4242, read-only) — pass@1/pass@k base±adapter + learning gain + proyeksi yield negatif vs gate data §3.3 (jalur run-fresh vs bootstrap harvest) |
 
 Safeguard anti-collapse Fase 0: hanya solusi terverifikasi eksekusi (bukan penilaian
 diri model), cap + balance dataset per keluarga, kolam eval beku tak pernah dipakai
@@ -156,6 +157,23 @@ slot retest penuh tiap `retest_every` ronde supaya tetap ada kesempatan bangkit
 (setelah prompt/deskripsi keluarga diperbaiki, riwayat lama otomatis tidak berlaku —
 dideteksi lewat `families_sig`). Kolam eval tidak terpengaruh: keluarga mati tetap
 dievaluasi.
+
+### Probe tugas segar (diagnostik JEPA-T1 — sebelum komit run fresh)
+
+Sebelum komit kuota Colab ~2 jam untuk run fresh 1→5, estimasi hasil model pada
+tugas yang **belum pernah dilihat** (seed segar 4242 — beda dari seed latih dan
+kolam beku 777):
+
+```bash
+python -m src.probe_fresh --config configs/phase0.json                    # base saja
+python -m src.probe_fresh --config configs/phase0.json --adapter latest   # + learning gain
+```
+
+Read-only (tidak menyentuh `candidates_accum`/`dataset_accum`, tidak sync) →
+laporan ke `runs/probe-fresh-<ts>.json`. Keluaran: pass@1/pass@k + yield negatif
+per keluarga, learning gain (base vs adapter — metrik primer ablation T1), dan
+proyeksi vs gate data T2 §3.3 lewat dua jalur: (a) run fresh N ronde, (b) harvest
+bootstrap. Detail: `docs/spec-jepa-t1-t2.md` §3.3/§4.5.
 
 ## Strategi git: log & revert
 
